@@ -1,0 +1,348 @@
+import AppKit
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var store: DockStore
+    @ViewState private var editingItem: DockItem? = nil
+    @ViewState private var confirmDelete = false
+
+    private var selectedIndex: Int? { store.docks.firstIndex { $0.id == store.selectedID } }
+
+    var body: some View {
+        NavigationSplitView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "square.stack.3d.up.fill").font(.title2).foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Odock").font(.title2.bold())
+                        Text("Your shortcuts, within reach.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }.padding(20)
+                HStack {
+                    Text("YOUR DOCKS").font(.system(size: 10, weight: .semibold)).tracking(1.4).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(store.docks.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }.padding(.horizontal, 20).padding(.bottom, 10)
+                List(selection: $store.selectedID) {
+                    ForEach(store.docks) { dock in
+                        HStack(spacing: 10) {
+                            Image(systemName: dock.edge.symbol).font(.system(size: 18)).foregroundStyle(dock.enabled ? .orange : .gray)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(dock.name).fontWeight(.medium)
+                                Text("\(dock.edge.title) · \(dock.items.count) items").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Circle().fill(dock.enabled ? Color.green : Color.gray).frame(width: 5, height: 5)
+                        }.padding(.vertical, 6).tag(dock.id)
+                    }
+                }.listStyle(.sidebar)
+                Button { store.addDock() } label: {
+                    Label("New dock", systemImage: "plus").frame(maxWidth: .infinity)
+                }.controlSize(.large).padding(16)
+                Divider()
+                HStack {
+                    Image(systemName: "menubar.arrow.up.rectangle")
+                    Text("Always available in your menu bar")
+                }.font(.system(size: 10)).foregroundStyle(.secondary).padding(16)
+            }.navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
+        } detail: {
+            if let index = selectedIndex {
+                dockDetail(index)
+            } else {
+                ContentUnavailableView {
+                    Label("Make room for your workflow", systemImage: "rectangle.3.group")
+                } description: {
+                    Text("Create a dock, choose a screen edge, and fill it with the things you use most.")
+                } actions: {
+                    Button("Create your first dock") { store.addDock() }.buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .tint(.orange)
+        .frame(minWidth: 900, minHeight: 680)
+        .sheet(item: $editingItem) { item in
+            ItemEditor(item: item) { updated in
+                guard let index = selectedIndex else { return }
+                if let existing = store.docks[index].items.firstIndex(where: { $0.id == updated.id }) {
+                    store.docks[index].items[existing] = updated
+                } else { store.docks[index].items.append(updated) }
+            }
+        }
+        .alert("Odock", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
+            Button("OK") { store.error = nil }
+        } message: { Text(store.error ?? "") }
+        .confirmationDialog("Delete this dock and its items?", isPresented: $confirmDelete) {
+            Button("Delete dock", role: .destructive) {
+                if let id = store.selectedID { store.removeDock(id) }
+            }
+        }
+    }
+
+    private func dockDetail(_ index: Int) -> some View {
+        let dock = store.docks[index]
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(dock.name).font(.system(size: 28, weight: .bold))
+                        Text("A little space for everything you do.").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
+                }
+                ScreenPreview(docks: store.docks, selectedID: dock.id)
+                    .frame(height: 185)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
+
+                VStack(alignment: .leading, spacing: 16) {
+                    sectionTitle("PLACEMENT", subtitle: "Give this dock a home.")
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Name").font(.caption).foregroundStyle(.secondary)
+                            TextField("Dock name", text: $store.docks[index].name).textFieldStyle(.roundedBorder)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Display").font(.caption).foregroundStyle(.secondary)
+                            Picker("Display", selection: $store.docks[index].screenIndex) {
+                                ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { i, screen in
+                                    Text(screen.localizedName).tag(i)
+                                }
+                            }.labelsHidden().frame(minWidth: 150)
+                        }
+                    }
+                    Picker("Screen edge", selection: $store.docks[index].edge) {
+                        ForEach(Edge.allCases) { edge in Label(edge.title, systemImage: edge.symbol).tag(edge) }
+                    }.pickerStyle(.segmented)
+                    HStack(spacing: 20) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
+                            Slider(value: $store.docks[index].iconSize, in: 28...64, step: 2)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack { Text("Position offset"); Spacer(); Text("\(Int(dock.offset)) px").foregroundStyle(.secondary) }.font(.caption)
+                            Slider(value: $store.docks[index].offset, in: -400...400, step: 10)
+                        }
+                    }
+                    Divider()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Toggle("Hide until needed", isOn: $store.docks[index].autoHide)
+                            Text("Move your pointer to the dock’s edge to reveal it.").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 24)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Picker("Toggle hotkey", selection: $store.docks[index].hotkeyNumber) {
+                                Text("None").tag(0)
+                                ForEach(1...9, id: \.self) { number in
+                                    Text("⌥⌘\(number)").tag(number)
+                                        .disabled(store.docks.contains { $0.id != dock.id && $0.enabled && $0.hotkeyNumber == number })
+                                }
+                            }.frame(width: 185)
+                            Text("Show or hide this dock anywhere.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }.padding(20).background(.background, in: RoundedRectangle(cornerRadius: 14))
+
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        sectionTitle("DOCK ITEMS", subtitle: "Apps, places, and the shortcuts you know by heart.")
+                        Spacer()
+                        Button { editingItem = DockItem(name: "", kind: .application, target: "") } label: {
+                            Label("Add item", systemImage: "plus")
+                        }.buttonStyle(.borderedProminent)
+                    }
+                    if dock.items.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "square.dashed").font(.largeTitle).foregroundStyle(.tertiary)
+                            Text("Start with something you open every day.").foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity).padding(28)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(dock.items.enumerated()), id: \.element.id) { itemIndex, item in
+                                HStack(spacing: 12) {
+                                    ItemIcon(item: item, size: 34)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(item.name).fontWeight(.medium)
+                                        Text(item.kind == .shortcut ? item.keyLabel : item.target)
+                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                    }
+                                    Spacer()
+                                    Button { store.docks[index].items.swapAt(itemIndex, itemIndex - 1) } label: { Image(systemName: "chevron.up") }
+                                        .disabled(itemIndex == 0).help("Move earlier")
+                                    Button { store.docks[index].items.swapAt(itemIndex, itemIndex + 1) } label: { Image(systemName: "chevron.down") }
+                                        .disabled(itemIndex == dock.items.count - 1).help("Move later")
+                                    Button { editingItem = item } label: { Image(systemName: "pencil") }.help("Edit item")
+                                    Button { store.docks[index].items.removeAll { $0.id == item.id } } label: { Image(systemName: "minus.circle") }.help("Remove item")
+                                }.buttonStyle(.borderless).padding(.vertical, 12)
+                                if itemIndex < dock.items.count - 1 { Divider() }
+                            }
+                        }
+                    }
+                }.padding(20).background(.background, in: RoundedRectangle(cornerRadius: 14))
+                HStack {
+                    Label("Changes save automatically", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Delete dock", role: .destructive) { confirmDelete = true }.buttonStyle(.borderless)
+                }
+            }.padding(28)
+        }.background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func sectionTitle(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 10, weight: .bold)).tracking(1.4)
+            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct ScreenPreview: View {
+    let docks: [DockConfiguration]
+    let selectedID: UUID
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Color(red: 0.10, green: 0.13, blue: 0.21), Color(red: 0.22, green: 0.18, blue: 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            VStack {
+                HStack(spacing: 4) {
+                    ForEach(0..<3) { _ in Circle().fill(.white.opacity(0.25)).frame(width: 4, height: 4) }
+                    Spacer()
+                    Text("YOUR WORKSPACE").font(.system(size: 7, weight: .semibold)).tracking(1.4).foregroundStyle(.white.opacity(0.4))
+                }.padding(10)
+                Spacer()
+                Image(systemName: "sparkle").font(.system(size: 24)).foregroundStyle(.white.opacity(0.15))
+                Spacer()
+            }
+            ForEach(Edge.allCases) { edge in
+                let matching = docks.filter { $0.enabled && $0.edge == edge }
+                if !matching.isEmpty {
+                    let selected = matching.contains { $0.id == selectedID }
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(selected ? Color.orange : Color.white.opacity(0.25))
+                        .frame(width: edge.vertical ? 9 : 65, height: edge.vertical ? 65 : 9)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment(edge)).padding(10)
+                }
+            }
+        }.frame(width: 300, height: 160)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.1)))
+        .shadow(color: .black.opacity(0.15), radius: 12, y: 8)
+        .accessibilityLabel("Screen preview. Selected dock is shown in orange.")
+    }
+    private func alignment(_ edge: Edge) -> Alignment {
+        switch edge { case .left: return .leading; case .right: return .trailing; case .top: return .top; case .bottom: return .bottom }
+    }
+}
+
+struct ItemEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @ViewState var item: DockItem
+    var save: (DockItem) -> Void
+    @ViewState private var recording = false
+
+    private var valid: Bool {
+        guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if item.kind == .shortcut { return !recording }
+        if item.kind == .website {
+            let value = item.target.contains("://") ? item.target : "https://" + item.target
+            guard let url = URL(string: value), let host = url.host, !host.isEmpty else { return false }
+            return ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        }
+        return FileManager.default.fileExists(atPath: item.target)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("A shortcut to your next thing.").font(.title2.bold())
+                    Text("Choose what this dock item should do.").foregroundStyle(.secondary)
+                }
+                Spacer()
+                ItemIcon(item: item, size: 44)
+            }
+            Picker("Type", selection: $item.kind) {
+                ForEach(ActionKind.allCases) { kind in Text(kind.title).tag(kind) }
+            }.pickerStyle(.segmented).onChange(of: item.kind) { _, _ in recording = false; item.target = "" }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Name").font(.caption).foregroundStyle(.secondary)
+                TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
+            }
+            if item.kind == .shortcut {
+                HStack {
+                    Text("Keyboard shortcut")
+                    Spacer()
+                    Button(recording ? "Press a shortcut…" : item.keyLabel) { recording = true }
+                        .frame(minWidth: 150)
+                        .background {
+                            if recording { KeyRecorder { event in
+                                recording = false
+                                guard event.keyCode != 53 else { return }
+                                item.keyCode = event.keyCode
+                                item.command = event.modifierFlags.contains(.command)
+                                item.option = event.modifierFlags.contains(.option)
+                                item.control = event.modifierFlags.contains(.control)
+                                item.shift = event.modifierFlags.contains(.shift)
+                                let special: [UInt16: String] = [49: "Space", 36: "Return", 48: "Tab", 51: "Delete", 123: "←", 124: "→", 125: "↓", 126: "↑"]
+                                item.shortcutLabel = special[event.keyCode] ?? event.charactersIgnoringModifiers?.uppercased() ?? "Key \(event.keyCode)"
+                            }.frame(width: 1, height: 1) }
+                        }
+                }
+                Text("The shortcut is sent to your currently focused app. macOS will ask for Accessibility access the first time you use it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(item.kind == .website ? "Website URL" : "Destination").font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        TextField(item.kind == .website ? "https://example.com" : "Choose a destination…", text: $item.target).textFieldStyle(.roundedBorder)
+                        if item.kind != .website { Button("Browse…", action: browse) }
+                    }
+                }
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save item") {
+                    item.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    item.target = item.target.trimmingCharacters(in: .whitespacesAndNewlines)
+                    save(item); dismiss()
+                }.buttonStyle(.borderedProminent).disabled(!valid).keyboardShortcut(.defaultAction)
+            }
+        }.padding(28).frame(width: 540).tint(.orange)
+    }
+
+    private func browse() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = item.kind == .file
+        panel.allowsMultipleSelection = false
+        if item.kind == .application { panel.allowedContentTypes = [.applicationBundle]; panel.directoryURL = URL(fileURLWithPath: "/Applications") }
+        if panel.runModal() == .OK, let url = panel.url {
+            item.target = url.path
+            if item.name.isEmpty { item.name = url.deletingPathExtension().lastPathComponent }
+        }
+    }
+}
+
+struct KeyRecorder: NSViewRepresentable {
+    var received: (NSEvent) -> Void
+    func makeNSView(context: Context) -> CaptureView {
+        let view = CaptureView()
+        view.received = received
+        return view
+    }
+    func updateNSView(_ nsView: CaptureView, context: Context) { nsView.received = received }
+    final class CaptureView: NSView {
+        var received: ((NSEvent) -> Void)?
+        override var acceptsFirstResponder: Bool { true }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.window?.makeFirstResponder(self)
+            }
+        }
+        override func keyDown(with event: NSEvent) { received?(event) }
+        override func performKeyEquivalent(with event: NSEvent) -> Bool { received?(event); return true }
+    }
+}
