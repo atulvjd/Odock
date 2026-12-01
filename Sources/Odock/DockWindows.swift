@@ -22,10 +22,14 @@ struct DockStrip: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.23), lineWidth: 1))
         .padding(6)
+        .environment(\.colorScheme, .dark)
     }
 
     @ViewBuilder private var contents: some View {
         ForEach(dock.items) { item in
+            if item.kind == .widget {
+                WidgetTile(item: item, size: dock.iconSize)
+            } else {
             Button { store.run(item) } label: {
                 ItemIcon(item: item, size: dock.iconSize)
                     .scaleEffect(hovered == item.id ? 1.12 : 1)
@@ -36,6 +40,7 @@ struct DockStrip: View {
             .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
             .onHover { hovered = $0 ? item.id : nil }
             .animation(.easeOut(duration: 0.15), value: hovered)
+            }
         }
         if !dock.items.isEmpty {
             Rectangle().fill(.primary.opacity(0.13))
@@ -144,12 +149,14 @@ final class DockWindowManager {
             let siblings = active.filter { $0.edge == dock.edge && min(max(0, $0.screenIndex), screens.count - 1) == screenIndex }
             let available = dock.edge.vertical ? screen.visibleFrame.height : screen.visibleFrame.width
             func length(_ value: DockConfiguration) -> CGFloat {
-                CGFloat(value.items.count + 1) * (value.iconSize + 12) + 32
+                let base = CGFloat(value.items.count + 1) * (value.iconSize + 12) + 32
+                return base + (value.edge.vertical ? 0 : CGFloat(value.items.filter { $0.kind == .widget }.count) * (value.iconSize * 1.6 + 16))
             }
             let total = siblings.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) } + CGFloat(max(0, siblings.count - 1)) * 8
             let preceding = siblings.prefix { $0.id != dock.id }.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) + 8 }
             let long = max(60, min(length(dock), available / CGFloat(siblings.count) - 12))
-            let short = dock.iconSize + 36
+            let hasWidgets = dock.items.contains { $0.kind == .widget }
+            let short = dock.edge.vertical && hasWidgets ? dock.iconSize * 2.6 + 52 : dock.iconSize + 36
             let rect = screen.visibleFrame
             let centered = (available - total) / 2 + preceding + dock.offset
             var frame: NSRect
