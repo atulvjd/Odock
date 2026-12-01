@@ -127,8 +127,8 @@ struct SettingsView: View {
                     Divider()
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Label("Show on hover", systemImage: "cursorarrow.rays")
-                            Text("Appears in its resting area. Hides when you move away.").font(.caption).foregroundStyle(.secondary)
+                            Label("Reveal at screen edge", systemImage: "cursorarrow.rays")
+                            Text("Touch the screen edge beside this dock to reveal it.").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 24)
                         VStack(alignment: .leading, spacing: 4) {
@@ -197,7 +197,7 @@ struct SettingsView: View {
             Picker("Animation", selection: $store.docks[index].animationStyle) {
                 ForEach(DockAnimationStyle.allCases) { style in Text(style.title).tag(style) }
             }.pickerStyle(.segmented)
-            timingSlider("Reveal delay", subtitle: "How long to hover before the dock appears.",
+            timingSlider("Reveal delay", subtitle: "How long to stay at the screen edge before revealing.",
                          value: $store.docks[index].revealDelay, range: 0...1.5)
             timingSlider("Animation duration", subtitle: "Shorter is faster. Longer is a gentler rise.",
                          value: $store.docks[index].animationDuration, range: 0.1...1.2)
