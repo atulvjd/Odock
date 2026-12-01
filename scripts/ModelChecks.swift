@@ -7,6 +7,11 @@ struct ModelChecks {
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("configuration.json")
         let store = DockStore(location: file)
+        precondition(DockDisplays.indices(selection: -1, count: 3) == [0, 1, 2])
+        precondition(DockDisplays.indices(selection: -1, count: 1) == [0])
+        precondition(DockDisplays.indices(selection: -1, count: 0).isEmpty)
+        precondition(DockDisplays.indices(selection: 2, count: 3) == [2])
+        precondition(DockDisplays.indices(selection: 2, count: 1) == [0])
         precondition(store.docks.count == 1 && store.selectedID == store.docks[0].id, "First launch must select the starter dock")
         for _ in 0..<3 { store.addDock() }
         precondition(Set(store.docks.map(\.edge)).count == 4, "New docks should fill unused screen edges")
@@ -17,6 +22,7 @@ struct ModelChecks {
         ]
         store.docks[1].iconSize = 60
         store.docks[1].offset = 120
+        store.docks[1].screenIndex = -1
         store.docks[1].animationStyle = .slideAndFade
         store.docks[1].revealDelay = 0.55
         store.docks[1].animationDuration = 0.6
