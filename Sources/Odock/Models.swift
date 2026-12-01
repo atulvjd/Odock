@@ -56,17 +56,106 @@ struct DockItem: Identifiable, Codable, Equatable {
     }
 }
 
+enum DockAnimationStyle: String, Codable, CaseIterable, Identifiable {
+    case slide, slideAndFade, instant
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .slide: return "Slide"
+        case .slideAndFade: return "Slide & fade"
+        case .instant: return "Instant"
+        }
+    }
+}
+
 struct DockConfiguration: Identifiable, Codable, Equatable {
     var id = UUID()
     var name: String
     var edge: Edge
     var enabled = true
-    var autoHide = false
     var iconSize: Double = 44
     var offset: Double = 0
     var screenIndex = 0
     var hotkeyNumber = 0
     var items: [DockItem] = []
+    var animationStyle: DockAnimationStyle = .slide
+    var revealDelay: Double = 0.2
+    var animationDuration: Double = 0.3
+    var hideDelay: Double = 0.15
+}
+
+extension DockConfiguration {
+    private enum CodingKeys: String, CodingKey {
+        case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
+        case animationStyle, revealDelay, animationDuration, hideDelay
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        edge = try values.decode(Edge.self, forKey: .edge)
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        iconSize = try values.decodeIfPresent(Double.self, forKey: .iconSize) ?? 44
+        offset = try values.decodeIfPresent(Double.self, forKey: .offset) ?? 0
+        screenIndex = try values.decodeIfPresent(Int.self, forKey: .screenIndex) ?? 0
+        hotkeyNumber = try values.decodeIfPresent(Int.self, forKey: .hotkeyNumber) ?? 0
+        items = try values.decodeIfPresent([DockItem].self, forKey: .items) ?? []
+        animationStyle = try values.decodeIfPresent(DockAnimationStyle.self, forKey: .animationStyle) ?? .slide
+        revealDelay = min(1.5, max(0, try values.decodeIfPresent(Double.self, forKey: .revealDelay) ?? 0.2))
+        animationDuration = min(1.2, max(0.1, try values.decodeIfPresent(Double.self, forKey: .animationDuration) ?? 0.3))
+        hideDelay = min(1, max(0, try values.decodeIfPresent(Double.self, forKey: .hideDelay) ?? 0.15))
+    }
+}
+
+// Timed hover intent, separate from rendering so rapid entry/exit is deterministic.
+struct DockHoverTiming {
+    private(set) var visible = false
+    private var pendingSince: TimeInterval?
+
+    mutating func update(hovered: Bool, suspended: Bool, now: TimeInterval, revealDelay: TimeInterval, hideDelay: TimeInterval) -> Bool {
+        if suspended {
+            visible = false
+            pendingSince = nil
+        } else if hovered == visible {
+            pendingSince = nil
+        } else {
+            if pendingSince == nil { pendingSince = now }
+            let delay = hovered ? revealDelay : hideDelay
+            if now - (pendingSince ?? now) + 0.000_001 >= delay {
+                visible = hovered
+                pendingSince = nil
+            }
+        }
+        return visible
+    }
+}
+
+enum DockMotion {
+    static func hiddenOffset(edge: Edge, size: CGSize) -> CGSize {
+        switch edge {
+        case .left: return CGSize(width: -size.width, height: 0)
+        case .right: return CGSize(width: size.width, height: 0)
+        case .top: return CGSize(width: 0, height: -size.height)
+        case .bottom: return CGSize(width: 0, height: size.height)
+        }
+    }
+}
+
+enum DockVisibility {
+    static func shouldShow(mouse: CGPoint, frame: CGRect, edge: Edge, suspended: Bool) -> Bool {
+        guard !suspended else { return false }
+        // Include the small gap between the panel and its screen edge.
+        // Use the same area when hidden and visible to avoid reveal/hide flicker.
+        var area = frame
+        switch edge {
+        case .left: area.origin.x -= 4; area.size.width += 4
+        case .right: area.size.width += 4
+        case .top: area.size.height += 4
+        case .bottom: area.origin.y -= 4; area.size.height += 4
+        }
+        return area.contains(mouse)
+    }
 }
 
 @MainActor
