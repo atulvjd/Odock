@@ -87,16 +87,21 @@ struct AnimatedDockStrip: View {
     }
 }
 
+private struct DockInstance: Hashable {
+    let dockID: UUID
+    let screenIndex: Int
+}
+
 @MainActor
 final class DockWindowManager {
     let store: DockStore
     var settings: () -> Void = {}
-    private var panels: [UUID: DockPanel] = [:]
-    private var frames: [UUID: NSRect] = [:]
-    private var screenFrames: [UUID: NSRect] = [:]
-    private var presentations: [UUID: DockPresentationState] = [:]
-    private var hoverTiming: [UUID: DockHoverTiming] = [:]
-    private var pendingHide: [UUID: DispatchWorkItem] = [:]
+    private var panels: [DockInstance: DockPanel] = [:]
+    private var frames: [DockInstance: NSRect] = [:]
+    private var screenFrames: [DockInstance: NSRect] = [:]
+    private var presentations: [DockInstance: DockPresentationState] = [:]
+    private var hoverTiming: [DockInstance: DockHoverTiming] = [:]
+    private var pendingHide: [DockInstance: DispatchWorkItem] = [:]
     private var manuallyHidden: Set<UUID> = []
     private var timer: Timer?
     private var hotkeys: [EventHotKeyRef] = []
@@ -144,9 +149,18 @@ final class DockWindowManager {
         guard !screens.isEmpty else { return }
         let active = store.docks.filter(\.enabled)
         for dock in active {
-            let screenIndex = min(max(0, dock.screenIndex), screens.count - 1)
+            if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
+                let codes: [UInt32] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+                let identifier = UInt32(hotkeyDocks.count + 1)
+                var ref: EventHotKeyRef?
+                let status = RegisterEventHotKey(codes[dock.hotkeyNumber - 1], UInt32(cmdKey | optionKey), EventHotKeyID(signature: 0x4F444F43, id: identifier), GetApplicationEventTarget(), 0, &ref)
+                if status == noErr, let ref { hotkeys.append(ref); hotkeyDocks[identifier] = dock.id }
+                else { store.error = "The hotkey ⌥⌘\(dock.hotkeyNumber) for \(dock.name) is already in use. Choose another hotkey." }
+            }
+            for screenIndex in DockDisplays.indices(selection: dock.screenIndex, count: screens.count) {
+            let instance = DockInstance(dockID: dock.id, screenIndex: screenIndex)
             let screen = screens[screenIndex]
-            let siblings = active.filter { $0.edge == dock.edge && min(max(0, $0.screenIndex), screens.count - 1) == screenIndex }
+            let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
             let available = dock.edge.vertical ? screen.visibleFrame.height : screen.visibleFrame.width
             func length(_ value: DockConfiguration) -> CGFloat {
                 let base = CGFloat(value.items.count + 1) * (value.iconSize + 12) + 32
@@ -185,17 +199,10 @@ final class DockWindowManager {
             }, presentation: presentation)
             panel.contentView = NSHostingView(rootView: content)
             panel.setFrame(frame, display: true)
-            panels[dock.id] = panel
-            frames[dock.id] = frame
-            screenFrames[dock.id] = screen.frame
-            presentations[dock.id] = presentation
-            if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
-                let codes: [UInt32] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
-                let identifier = UInt32(hotkeyDocks.count + 1)
-                var ref: EventHotKeyRef?
-                let status = RegisterEventHotKey(codes[dock.hotkeyNumber - 1], UInt32(cmdKey | optionKey), EventHotKeyID(signature: 0x4F444F43, id: identifier), GetApplicationEventTarget(), 0, &ref)
-                if status == noErr, let ref { hotkeys.append(ref); hotkeyDocks[identifier] = dock.id }
-                else { store.error = "The hotkey ⌥⌘\(dock.hotkeyNumber) for \(dock.name) is already in use. Choose another hotkey." }
+            panels[instance] = panel
+            frames[instance] = frame
+            screenFrames[instance] = screen.frame
+            presentations[instance] = presentation
             }
         }
         updateVisibility()
@@ -210,18 +217,19 @@ final class DockWindowManager {
     private func updateVisibility() {
         let mouse = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
-        for dock in store.docks where dock.enabled {
-            guard let panel = panels[dock.id], let frame = frames[dock.id],
-                  let screenFrame = screenFrames[dock.id], let presentation = presentations[dock.id] else { continue }
-            var timing = hoverTiming[dock.id] ?? DockHoverTiming()
+        for (instance, panel) in panels {
+            guard let dock = store.docks.first(where: { $0.id == instance.dockID && $0.enabled }),
+                  let frame = frames[instance],
+                  let screenFrame = screenFrames[instance], let presentation = presentations[instance] else { continue }
+            var timing = hoverTiming[instance] ?? DockHoverTiming()
             let hovered = DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
                 edge: dock.edge, revealed: timing.visible, suspended: false,
                 mouseButtonDown: NSEvent.pressedMouseButtons != 0)
             let show = timing.update(hovered: hovered, suspended: manuallyHidden.contains(dock.id), now: now,
                                      revealDelay: dock.revealDelay, hideDelay: dock.hideDelay)
-            hoverTiming[dock.id] = timing
+            hoverTiming[instance] = timing
             if show {
-                pendingHide.removeValue(forKey: dock.id)?.cancel()
+                pendingHide.removeValue(forKey: instance)?.cancel()
                 panel.ignoresMouseEvents = false
                 if !panel.isVisible {
                     panel.orderFrontRegardless()
@@ -229,8 +237,8 @@ final class DockWindowManager {
                     // Start after the hidden content has had a layout pass.
                     DispatchQueue.main.async { [weak self, weak presentation] in
                         guard let self, let presentation,
-                              self.presentations[dock.id] === presentation,
-                              self.hoverTiming[dock.id]?.visible == true else { return }
+                              self.presentations[instance] === presentation,
+                              self.hoverTiming[instance]?.visible == true else { return }
                         presentation.revealed = true
                     }
                 } else if !presentation.revealed {
@@ -244,12 +252,12 @@ final class DockWindowManager {
                 else {
                     let work = DispatchWorkItem { [weak self, weak panel, weak presentation] in
                         guard let self, let presentation,
-                              self.presentations[dock.id] === presentation,
-                              self.hoverTiming[dock.id]?.visible == false else { return }
+                              self.presentations[instance] === presentation,
+                              self.hoverTiming[instance]?.visible == false else { return }
                         panel?.orderOut(nil)
-                        self.pendingHide.removeValue(forKey: dock.id)
+                        self.pendingHide.removeValue(forKey: instance)
                     }
-                    pendingHide[dock.id] = work
+                    pendingHide[instance] = work
                     DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
                 }
             }
