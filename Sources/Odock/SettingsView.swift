@@ -12,7 +12,7 @@ struct SettingsView: View {
         NavigationSplitView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(systemName: "square.stack.3d.up.fill").font(.title2).foregroundStyle(.orange)
+                    Image(systemName: "square.stack.3d.up.fill").font(.title2).foregroundStyle(DockTheme.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Odock").font(.title2.bold())
                         Text("Your shortcuts, within reach.").font(.caption).foregroundStyle(.secondary)
@@ -26,7 +26,7 @@ struct SettingsView: View {
                 List(selection: $store.selectedID) {
                     ForEach(store.docks) { dock in
                         HStack(spacing: 10) {
-                            Image(systemName: dock.edge.symbol).font(.system(size: 18)).foregroundStyle(dock.enabled ? .orange : .gray)
+                            Image(systemName: dock.edge.symbol).font(.system(size: 18)).foregroundStyle(dock.enabled ? DockTheme.accent : .gray)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(dock.name).fontWeight(.medium)
                                 Text("\(dock.edge.title) · \(dock.items.count) items").font(.caption).foregroundStyle(.secondary)
@@ -44,7 +44,7 @@ struct SettingsView: View {
                     Image(systemName: "menubar.arrow.up.rectangle")
                     Text("Always available in your menu bar")
                 }.font(.system(size: 10)).foregroundStyle(.secondary).padding(16)
-            }.navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
+            }.background(DockTheme.sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
         } detail: {
             if let index = selectedIndex {
                 dockDetail(index)
@@ -58,7 +58,8 @@ struct SettingsView: View {
                 }
             }
         }
-        .tint(.orange)
+        .tint(DockTheme.accent)
+        .preferredColorScheme(.dark)
         .frame(minWidth: 900, minHeight: 680)
         .sheet(item: $editingItem) { item in
             ItemEditor(item: item) { updated in
@@ -84,11 +85,17 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
+                        Text("WORKSPACE / DOCK SETTINGS").font(.system(size: 10, weight: .semibold)).tracking(1.6).foregroundStyle(DockTheme.accent)
                         Text(dock.name).font(.system(size: 28, weight: .bold))
-                        Text("A little space for everything you do.").foregroundStyle(.secondary)
+                        Text("Your apps, shortcuts, and live widgets. In one place.").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
+                }
+                HStack(spacing: 12) {
+                    WorkspaceMetric(title: "Active docks", value: store.docks.filter(\.enabled).count, symbol: "rectangle.3.group")
+                    WorkspaceMetric(title: "Dock items", value: dock.items.count, symbol: "square.grid.2x2")
+                    WorkspaceMetric(title: "Live widgets", value: dock.items.filter { $0.kind == .widget }.count, symbol: "waveform.path")
                 }
                 ScreenPreview(docks: store.docks, selectedID: dock.id)
                     .frame(height: 185)
@@ -142,7 +149,7 @@ struct SettingsView: View {
                             Text("Pause or resume hover activation.").font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                }.padding(20).background(.background, in: RoundedRectangle(cornerRadius: 14))
+                }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
 
                 motionControls(index)
 
@@ -181,14 +188,14 @@ struct SettingsView: View {
                             }
                         }
                     }
-                }.padding(20).background(.background, in: RoundedRectangle(cornerRadius: 14))
+                }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
                 HStack {
                     Label("Changes save automatically", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Delete dock", role: .destructive) { confirmDelete = true }.buttonStyle(.borderless)
                 }
             }.padding(28)
-        }.background(Color(nsColor: .windowBackgroundColor))
+        }.background(LinearGradient(colors: [DockTheme.canvas, Color(red: 0.07, green: 0.065, blue: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 
     private func motionControls(_ index: Int) -> some View {
@@ -206,7 +213,7 @@ struct SettingsView: View {
                          value: $store.docks[index].hideDelay, range: 0...1)
             Text("Slides in from the selected edge. Changes apply immediately and save automatically.")
                 .font(.caption).foregroundStyle(.secondary)
-        }.padding(20).background(.background, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
     }
 
     private func timingSlider(_ title: String, subtitle: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
@@ -251,7 +258,7 @@ struct ScreenPreview: View {
                 if !matching.isEmpty {
                     let selected = matching.contains { $0.id == selectedID }
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(selected ? Color.orange : Color.white.opacity(0.25))
+                        .fill(selected ? DockTheme.accent : Color.white.opacity(0.25))
                         .frame(width: edge.vertical ? 9 : 65, height: edge.vertical ? 65 : 9)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment(edge)).padding(10)
                 }
@@ -274,6 +281,7 @@ struct ItemEditor: View {
 
     private var valid: Bool {
         guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if item.kind == .widget { return DockWidget(rawValue: item.target) != nil }
         if item.kind == .shortcut { return !recording }
         if item.kind == .website {
             let value = item.target.contains("://") ? item.target : "https://" + item.target
@@ -295,12 +303,26 @@ struct ItemEditor: View {
             }
             Picker("Type", selection: $item.kind) {
                 ForEach(ActionKind.allCases) { kind in Text(kind.title).tag(kind) }
-            }.pickerStyle(.segmented).onChange(of: item.kind) { _, _ in recording = false; item.target = "" }
+            }.pickerStyle(.segmented).onChange(of: item.kind) { _, kind in
+                recording = false
+                item.target = kind == .widget ? DockWidget.clock.rawValue : ""
+                if kind == .widget && item.name.isEmpty { item.name = "Clock" }
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
                 TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
             }
-            if item.kind == .shortcut {
+            if item.kind == .widget {
+                Picker("Widget", selection: $item.target) {
+                    ForEach(DockWidget.allCases) { widget in Text(widget.title).tag(widget.rawValue) }
+                }.onChange(of: item.target) { old, new in
+                    if item.name.isEmpty || item.name == DockWidget(rawValue: old)?.title {
+                        item.name = DockWidget(rawValue: new)?.title ?? "Widget"
+                    }
+                }
+                Text("Live tiles update automatically and can be placed alongside your apps and shortcuts.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if item.kind == .shortcut {
                 HStack {
                     Text("Keyboard shortcut")
                     Spacer()
@@ -341,7 +363,7 @@ struct ItemEditor: View {
                     save(item); dismiss()
                 }.buttonStyle(.borderedProminent).disabled(!valid).keyboardShortcut(.defaultAction)
             }
-        }.padding(28).frame(width: 540).tint(.orange)
+        }.padding(28).frame(width: 540).tint(DockTheme.accent)
     }
 
     private func browse() {
