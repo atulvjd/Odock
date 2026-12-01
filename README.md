@@ -19,7 +19,7 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 
 - Create multiple docks on the left, right, top, or bottom of any connected display. Docks sharing an edge are arranged next to each other; long docks scroll.
 - Add applications, files, folders, websites, and recorded keyboard shortcuts. Edit, reorder, and remove items in settings.
-- Adjust icon size and position. Docks stay hidden until the pointer enters their resting area, inside the macOS menu bar and system Dock boundaries. Move away to hide them again. Existing dock configurations automatically use this behavior.
+- Adjust icon size and position. Hidden docks reveal only at the outermost point of the actual screen edge beside their dock segment. Moving near the edge, hovering over the dock’s resting area, or dragging a scrollbar does not reveal them. After revealing, move onto the dock to use its items, then move away to hide it. This works across the space reserved by the macOS menu bar and system Dock.
 - Under **Reveal & Animation**, choose Slide, Slide & fade, or Instant. Set reveal delay (0–1.5 seconds), animation duration (0.1–1.2 seconds), and hide delay (0–1 second) separately for each dock. Existing docks start with a 0.2-second reveal delay, a 0.3-second slide, and a 0.15-second hide delay. System Reduce Motion disables sliding.
 - Assign **Option + Command + 1–9** to pause or resume a dock's hover activation. A hotkey never pins a dock open. Choose distinct hotkeys for each dock.
 - Enable or disable individual docks. Settings save automatically to `~/Library/Application Support/Odock/configuration.json`.
