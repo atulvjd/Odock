@@ -50,13 +50,48 @@ struct DockStrip: View {
 }
 
 @MainActor
+final class DockPresentationState: ObservableObject {
+    @Published var revealed = false
+}
+
+struct AnimatedDockStrip: View {
+    let dock: DockConfiguration
+    let store: DockStore
+    let size: CGSize
+    let reduceMotion: Bool
+    let settings: () -> Void
+    @ObservedObject var presentation: DockPresentationState
+
+    private var animates: Bool { dock.animationStyle != .instant && !reduceMotion }
+
+    var body: some View {
+        let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: size)
+        Group {
+            if dock.edge.vertical {
+                ScrollView(.vertical, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings) }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings) }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .offset(x: !presentation.revealed && animates ? hidden.width : 0,
+                y: !presentation.revealed && animates ? hidden.height : 0)
+        .opacity(!presentation.revealed && dock.animationStyle == .slideAndFade && animates ? 0 : 1)
+        .animation(animates ? .easeInOut(duration: dock.animationDuration) : nil, value: presentation.revealed)
+        .clipped()
+    }
+}
+
+@MainActor
 final class DockWindowManager {
     let store: DockStore
     var settings: () -> Void = {}
     private var panels: [UUID: DockPanel] = [:]
     private var frames: [UUID: NSRect] = [:]
+    private var presentations: [UUID: DockPresentationState] = [:]
+    private var hoverTiming: [UUID: DockHoverTiming] = [:]
+    private var pendingHide: [UUID: DispatchWorkItem] = [:]
     private var manuallyHidden: Set<UUID> = []
-    private var pinned: Set<UUID> = []
     private var timer: Timer?
     private var hotkeys: [EventHotKeyRef] = []
     private var hotkeyDocks: [UInt32: UUID] = [:]
@@ -80,15 +115,21 @@ final class DockWindowManager {
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reload() }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateVisibility() }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     func reload() {
+        pendingHide.values.forEach { $0.cancel() }
+        pendingHide.removeAll()
         panels.values.forEach { $0.orderOut(nil) }
         panels.removeAll()
         frames.removeAll()
+        presentations.removeAll()
+        hoverTiming.removeAll()
         hotkeys.forEach { UnregisterEventHotKey($0) }
         hotkeys.removeAll()
         hotkeyDocks.removeAll()
@@ -126,18 +167,18 @@ final class DockWindowManager {
             panel.hasShadow = true
             panel.hidesOnDeactivate = false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            let content = DockStrip(dock: dock, store: store) { [weak self] in
+            let presentation = DockPresentationState()
+            let content = AnimatedDockStrip(dock: dock, store: store, size: frame.size,
+                reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                settings: { [weak self] in
                 self?.store.selectedID = dock.id
                 self?.settings()
-            }
-            if dock.edge.vertical {
-                panel.contentView = NSHostingView(rootView: ScrollView(.vertical, showsIndicators: false) { content })
-            } else {
-                panel.contentView = NSHostingView(rootView: ScrollView(.horizontal, showsIndicators: false) { content })
-            }
+            }, presentation: presentation)
+            panel.contentView = NSHostingView(rootView: content)
             panel.setFrame(frame, display: true)
             panels[dock.id] = panel
             frames[dock.id] = frame
+            presentations[dock.id] = presentation
             if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
                 let codes: [UInt32] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
                 let identifier = UInt32(hotkeyDocks.count + 1)
@@ -151,31 +192,54 @@ final class DockWindowManager {
     }
 
     private func toggle(_ identifier: UInt32) {
-        guard let id = hotkeyDocks[identifier], let dock = store.docks.first(where: { $0.id == id }) else { return }
-        if dock.autoHide {
-            if pinned.contains(id) { pinned.remove(id); manuallyHidden.insert(id) }
-            else { pinned.insert(id); manuallyHidden.remove(id) }
-        } else {
-            if manuallyHidden.contains(id) { manuallyHidden.remove(id) } else { manuallyHidden.insert(id) }
-        }
+        guard let id = hotkeyDocks[identifier] else { return }
+        if manuallyHidden.contains(id) { manuallyHidden.remove(id) } else { manuallyHidden.insert(id) }
         updateVisibility()
     }
 
     private func updateVisibility() {
         let mouse = NSEvent.mouseLocation
+        let now = ProcessInfo.processInfo.systemUptime
         for dock in store.docks where dock.enabled {
-            guard let panel = panels[dock.id], let frame = frames[dock.id] else { continue }
-            var trigger = frame
-            switch dock.edge {
-            case .left: trigger.origin.x -= 4; trigger.size.width = 12
-            case .right: trigger.origin.x = frame.maxX - 8; trigger.size.width = 12
-            case .top: trigger.origin.y = frame.maxY - 8; trigger.size.height = 12
-            case .bottom: trigger.origin.y -= 4; trigger.size.height = 12
+            guard let panel = panels[dock.id], let frame = frames[dock.id], let presentation = presentations[dock.id] else { continue }
+            let hovered = DockVisibility.shouldShow(mouse: mouse, frame: frame, edge: dock.edge, suspended: false)
+            var timing = hoverTiming[dock.id] ?? DockHoverTiming()
+            let show = timing.update(hovered: hovered, suspended: manuallyHidden.contains(dock.id), now: now,
+                                     revealDelay: dock.revealDelay, hideDelay: dock.hideDelay)
+            hoverTiming[dock.id] = timing
+            if show {
+                pendingHide.removeValue(forKey: dock.id)?.cancel()
+                panel.ignoresMouseEvents = false
+                if !panel.isVisible {
+                    panel.orderFrontRegardless()
+                    panel.contentView?.layoutSubtreeIfNeeded()
+                    // Start after the hidden content has had a layout pass.
+                    DispatchQueue.main.async { [weak self, weak presentation] in
+                        guard let self, let presentation,
+                              self.presentations[dock.id] === presentation,
+                              self.hoverTiming[dock.id]?.visible == true else { return }
+                        presentation.revealed = true
+                    }
+                } else if !presentation.revealed {
+                    presentation.revealed = true
+                }
+            } else if presentation.revealed {
+                presentation.revealed = false
+                panel.ignoresMouseEvents = true
+                let duration = dock.animationStyle == .instant || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : dock.animationDuration
+                if duration == 0 { panel.orderOut(nil) }
+                else {
+                    let work = DispatchWorkItem { [weak self, weak panel, weak presentation] in
+                        guard let self, let presentation,
+                              self.presentations[dock.id] === presentation,
+                              self.hoverTiming[dock.id]?.visible == false else { return }
+                        panel?.orderOut(nil)
+                        self.pendingHide.removeValue(forKey: dock.id)
+                    }
+                    pendingHide[dock.id] = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+                }
             }
-            let nearby = panel.isVisible ? frame.insetBy(dx: -12, dy: -12).contains(mouse) : trigger.contains(mouse)
-            let show = !manuallyHidden.contains(dock.id) && (!dock.autoHide || pinned.contains(dock.id) || nearby)
-            if show && !panel.isVisible { panel.orderFrontRegardless() }
-            if !show && panel.isVisible { panel.orderOut(nil) }
         }
     }
 }
