@@ -20,7 +20,7 @@ enum Edge: String, Codable, CaseIterable, Identifiable {
 }
 
 enum ActionKind: String, Codable, CaseIterable, Identifiable {
-    case application, website, file, shortcut
+    case application, website, file, shortcut, widget
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -28,6 +28,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .website: return "Website"
         case .file: return "File or folder"
         case .shortcut: return "Keyboard shortcut"
+        case .widget: return "Live widget"
         }
     }
     var symbol: String {
@@ -36,6 +37,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .website: return "globe"
         case .file: return "folder.fill"
         case .shortcut: return "command"
+        case .widget: return "square.grid.2x2.fill"
         }
     }
 }
@@ -214,6 +216,7 @@ final class DockStore: ObservableObject {
     }
 
     func run(_ item: DockItem) {
+        guard item.kind != .widget else { return }
         if item.kind == .shortcut {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             guard AXIsProcessTrustedWithOptions(options) else {
