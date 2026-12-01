@@ -1,0 +1,43 @@
+import SwiftUI
+
+enum DockWidget: String, CaseIterable, Identifiable {
+    case clock, calendar, uptime
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+}
+
+struct WidgetTile: View {
+    let item: DockItem
+    let size: CGFloat
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(alignment: .leading, spacing: 3) {
+                switch DockWidget(rawValue: item.target) ?? .clock {
+                case .clock:
+                    Text(context.date, style: .time).font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
+                    Text(context.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                        .font(.system(size: size * 0.21)).foregroundStyle(.secondary)
+                case .calendar:
+                    HStack(spacing: 8) {
+                        Text(context.date.formatted(.dateTime.day())).font(.system(size: size * 0.6, weight: .medium, design: .rounded))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(context.date.formatted(.dateTime.weekday(.wide))).foregroundStyle(.orange)
+                            Text(context.date.formatted(.dateTime.month(.abbreviated).year())).foregroundStyle(.secondary)
+                        }.font(.system(size: size * 0.2, weight: .medium))
+                    }
+                case .uptime:
+                    let minutes = Int(ProcessInfo.processInfo.systemUptime / 60)
+                    Text("\(minutes / 60)h \(minutes % 60)m").font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
+                    Label("System uptime", systemImage: "timer").font(.system(size: size * 0.2)).foregroundStyle(.secondary)
+                }
+            }
+            .monospacedDigit()
+            .frame(width: size * 2.6, height: size + 4, alignment: .leading)
+            .padding(.horizontal, 10)
+            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+        }
+        .help(item.name)
+        .accessibilityLabel(item.name)
+    }
+}
