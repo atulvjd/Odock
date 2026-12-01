@@ -1,0 +1,58 @@
+import AppKit
+import SwiftUI
+
+@main
+struct OdockApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    var body: some Scene { Settings { EmptyView() } }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let store = DockStore()
+    var manager: DockWindowManager!
+    private var settingsWindow: NSWindow?
+    private var statusItem: NSStatusItem?
+    private var reloadWork: DispatchWorkItem?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        manager = DockWindowManager(store: store)
+        manager.settings = { [weak self] in self?.showSettings() }
+        store.changed = { [weak self] in
+            self?.reloadWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.manager.reload() }
+            self?.reloadWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+        }
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem?.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Odock")
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Odock Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Add Dock", action: #selector(addDock), keyEquivalent: "n").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Odock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        statusItem?.menu = menu
+        manager.reload()
+        showSettings()
+    }
+
+    @objc func addDock() { store.addDock(); showSettings() }
+
+    @objc func showSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            window.title = "Odock"
+            window.minSize = NSSize(width: 900, height: 680)
+            window.contentView = NSHostingView(rootView: SettingsView(store: store))
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showSettings(); return true }
+}
