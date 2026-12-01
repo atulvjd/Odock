@@ -27,17 +27,7 @@ struct ModelChecks {
         for id in restored.docks.map(\.id) { restored.removeDock(id) }
         precondition(restored.docks.isEmpty && restored.selectedID == nil, "Deleting the final dock should clear selection")
         precondition(DockStore(location: file).docks.isEmpty, "An intentionally empty setup must stay empty after restart")
-        let frame = CGRect(x: 100, y: 100, width: 80, height: 300)
-        for edge in Edge.allCases {
-            precondition(DockVisibility.shouldShow(mouse: CGPoint(x: 140, y: 250), frame: frame, edge: edge, suspended: false), "Hovering the middle of the resting area must reveal every dock, without reaching the screen edge")
-            precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: 500, y: 250), frame: frame, edge: edge, suspended: false), "Docks must hide after the pointer leaves their resting area")
-            precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: 140, y: 250), frame: frame, edge: edge, suspended: true), "Paused docks must stay hidden even while hovered")
-            precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: 140, y: 450), frame: frame, edge: edge, suspended: false), "Hovering elsewhere along the same edge must not reveal a dock")
-        }
-        let edgeGaps: [(Edge, CGPoint)] = [(.left, CGPoint(x: 98, y: 250)), (.right, CGPoint(x: 182, y: 250)), (.top, CGPoint(x: 140, y: 402)), (.bottom, CGPoint(x: 140, y: 98))]
-        for (edge, mouse) in edgeGaps {
-            precondition(DockVisibility.shouldShow(mouse: mouse, frame: frame, edge: edge, suspended: false), "The small gap at the dock's screen edge should also activate it")
-        }
+        checkEdgeActivation()
         var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(store.docks)) as! [[String: Any]]
         for i in legacy.indices {
             legacy[i]["autoHide"] = false
@@ -59,7 +49,46 @@ struct ModelChecks {
         precondition(broken.error != nil, "Unreadable settings should report an error")
         let preserved = try Data(contentsOf: file)
         precondition(preserved == invalid, "Unreadable settings must be preserved")
-        print("Passed: configuration and animation persistence, legacy migration, four-edge hover and slide directions, reveal/hide delays, cancellation, rapid re-entry, hotkey pause, zero-delay mode, corrupt-file preservation.")
+        print("Passed: screen-edge-only activation on all four edges, scrollbar drag suppression, open-dock interaction, reserved-space crossing, multiple-screen coordinates, edge reveal cancellation, timing, animation persistence, legacy migration, corrupt-file preservation.")
+    }
+
+    static func checkEdgeActivation() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let cases: [(Edge, CGRect, CGPoint, CGPoint, CGPoint, CGPoint)] = [
+            (.left, CGRect(x: 4, y: 250, width: 80, height: 300), CGPoint(x: 0, y: 400), CGPoint(x: 5, y: 400), CGPoint(x: 2, y: 400), CGPoint(x: 0, y: 600)),
+            (.right, CGRect(x: 916, y: 250, width: 80, height: 300), CGPoint(x: 999, y: 400), CGPoint(x: 995, y: 400), CGPoint(x: 998, y: 400), CGPoint(x: 999, y: 600)),
+            (.top, CGRect(x: 350, y: 680, width: 300, height: 80), CGPoint(x: 500, y: 800), CGPoint(x: 500, y: 795), CGPoint(x: 500, y: 790), CGPoint(x: 700, y: 800)),
+            (.bottom, CGRect(x: 350, y: 84, width: 300, height: 80), CGPoint(x: 500, y: 0), CGPoint(x: 500, y: 5), CGPoint(x: 500, y: 40), CGPoint(x: 700, y: 0))
+        ]
+        for (edge, frame, atEdge, nearEdge, corridor, outsideSegment) in cases {
+            func active(_ point: CGPoint, revealed: Bool = false, paused: Bool = false, dragging: Bool = false) -> Bool {
+                DockVisibility.shouldShow(mouse: point, frame: frame, screenFrame: screen, edge: edge,
+                                          revealed: revealed, suspended: paused, mouseButtonDown: dragging)
+            }
+            let center = CGPoint(x: frame.midX, y: frame.midY)
+            precondition(active(atEdge), "Touching the actual screen edge should start reveal for \(edge)")
+            precondition(!active(nearEdge), "Moving near an edge or scrollbar must not reveal a hidden dock")
+            precondition(!active(center), "The resting area must not activate a hidden dock")
+            precondition(!active(outsideSegment), "Other parts of the same screen edge must not activate this dock")
+            precondition(!active(atEdge, dragging: true), "Dragging a scrollbar at the edge must not reveal a hidden dock")
+            precondition(active(center, revealed: true), "An open dock must remain usable away from the screen edge")
+            precondition(active(center, revealed: true, dragging: true), "Clicking an open dock must not close it")
+            precondition(active(corridor, revealed: true), "The pointer must cross reserved menu bar and system Dock space without closing an open dock")
+            precondition(!active(center, revealed: true, paused: true), "Paused docks must hide")
+            precondition(!active(outsideSegment, revealed: true), "Leaving the dock segment must start hiding")
+
+            var timing = DockHoverTiming()
+            precondition(!timing.update(hovered: active(atEdge), suspended: false, now: 0, revealDelay: 0.2, hideDelay: 0), "Edge contact should respect reveal delay")
+            precondition(!timing.update(hovered: active(center), suspended: false, now: 0.1, revealDelay: 0.2, hideDelay: 0), "Leaving the edge early should cancel reveal, even inside the resting area")
+            precondition(!timing.update(hovered: active(atEdge), suspended: false, now: 0.3, revealDelay: 0.2, hideDelay: 0), "Returning to the edge should start a full delay")
+            precondition(timing.update(hovered: active(atEdge), suspended: false, now: 0.5, revealDelay: 0.2, hideDelay: 0), "Staying at the edge should reveal the dock")
+            precondition(timing.update(hovered: active(center, revealed: timing.visible), suspended: false, now: 0.6, revealDelay: 0.2, hideDelay: 0), "Moving onto the revealed dock should keep it open")
+        }
+        let otherScreen = CGRect(x: -1200, y: -200, width: 1200, height: 1000)
+        let otherDock = CGRect(x: -1196, y: 50, width: 80, height: 300)
+        precondition(DockVisibility.shouldShow(mouse: CGPoint(x: -1200, y: 200), frame: otherDock, screenFrame: otherScreen, edge: .left, revealed: false, suspended: false), "Negative-origin displays must use their own physical edge")
+        precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: -1195, y: 200), frame: otherDock, screenFrame: otherScreen, edge: .left, revealed: false, suspended: false), "Near-edge positions must stay hidden on secondary displays too")
+        precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: -1201, y: 200), frame: otherDock, screenFrame: otherScreen, edge: .left, revealed: true, suspended: false), "A pointer on a neighboring display must not keep this dock open")
     }
 
     static func checkHoverTiming() {
