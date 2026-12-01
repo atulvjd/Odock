@@ -88,6 +88,7 @@ final class DockWindowManager {
     var settings: () -> Void = {}
     private var panels: [UUID: DockPanel] = [:]
     private var frames: [UUID: NSRect] = [:]
+    private var screenFrames: [UUID: NSRect] = [:]
     private var presentations: [UUID: DockPresentationState] = [:]
     private var hoverTiming: [UUID: DockHoverTiming] = [:]
     private var pendingHide: [UUID: DispatchWorkItem] = [:]
@@ -128,6 +129,7 @@ final class DockWindowManager {
         panels.values.forEach { $0.orderOut(nil) }
         panels.removeAll()
         frames.removeAll()
+        screenFrames.removeAll()
         presentations.removeAll()
         hoverTiming.removeAll()
         hotkeys.forEach { UnregisterEventHotKey($0) }
@@ -178,6 +180,7 @@ final class DockWindowManager {
             panel.setFrame(frame, display: true)
             panels[dock.id] = panel
             frames[dock.id] = frame
+            screenFrames[dock.id] = screen.frame
             presentations[dock.id] = presentation
             if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
                 let codes: [UInt32] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
@@ -201,9 +204,12 @@ final class DockWindowManager {
         let mouse = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
         for dock in store.docks where dock.enabled {
-            guard let panel = panels[dock.id], let frame = frames[dock.id], let presentation = presentations[dock.id] else { continue }
-            let hovered = DockVisibility.shouldShow(mouse: mouse, frame: frame, edge: dock.edge, suspended: false)
+            guard let panel = panels[dock.id], let frame = frames[dock.id],
+                  let screenFrame = screenFrames[dock.id], let presentation = presentations[dock.id] else { continue }
             var timing = hoverTiming[dock.id] ?? DockHoverTiming()
+            let hovered = DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
+                edge: dock.edge, revealed: timing.visible, suspended: false,
+                mouseButtonDown: NSEvent.pressedMouseButtons != 0)
             let show = timing.update(hovered: hovered, suspended: manuallyHidden.contains(dock.id), now: now,
                                      revealDelay: dock.revealDelay, hideDelay: dock.hideDelay)
             hoverTiming[dock.id] = timing
