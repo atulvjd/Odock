@@ -170,6 +170,14 @@ enum DockVisibility {
     }
 }
 
+enum DockDisplays {
+    // -1 means every connected screen; nonnegative values keep existing selections.
+    static func indices(selection: Int, count: Int) -> [Int] {
+        guard count > 0 else { return [] }
+        return selection == -1 ? Array(0..<count) : [min(max(0, selection), count - 1)]
+    }
+}
+
 @MainActor
 final class DockStore: ObservableObject {
     @Published var docks: [DockConfiguration] = [] { didSet { save() } }
