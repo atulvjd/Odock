@@ -18,6 +18,7 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 ## Make it yours
 
 - Create multiple docks on the left, right, top, or bottom of any connected display. Docks sharing an edge are arranged next to each other; long docks scroll.
+- Select **Display → All displays** to mirror a dock on every connected screen. Each copy reveals independently at its screen edge; its hotkey pauses or resumes all copies. Connecting or disconnecting displays updates the copies automatically.
 - Add applications, files, folders, websites, and recorded keyboard shortcuts. Edit, reorder, and remove items in settings.
 - Choose **Add item → Live widget** to add a live clock, calendar date tile, or system uptime tile alongside shortcuts. Widget docks expand to fit their tiles on vertical edges.
 - Adjust icon size and position. Hidden docks reveal only at the outermost point of the actual screen edge beside their dock segment. Moving near the edge, hovering over the dock’s resting area, or dragging a scrollbar does not reveal them. After revealing, move onto the dock to use its items, then move away to hide it. This works across the space reserved by the macOS menu bar and system Dock.
