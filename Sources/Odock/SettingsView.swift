@@ -127,22 +127,24 @@ struct SettingsView: View {
                     Divider()
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Toggle("Hide until needed", isOn: $store.docks[index].autoHide)
-                            Text("Move your pointer to the dock’s edge to reveal it.").font(.caption).foregroundStyle(.secondary)
+                            Label("Show on hover", systemImage: "cursorarrow.rays")
+                            Text("Appears in its resting area. Hides when you move away.").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 24)
                         VStack(alignment: .leading, spacing: 4) {
-                            Picker("Toggle hotkey", selection: $store.docks[index].hotkeyNumber) {
+                            Picker("Pause hotkey", selection: $store.docks[index].hotkeyNumber) {
                                 Text("None").tag(0)
                                 ForEach(1...9, id: \.self) { number in
                                     Text("⌥⌘\(number)").tag(number)
                                         .disabled(store.docks.contains { $0.id != dock.id && $0.enabled && $0.hotkeyNumber == number })
                                 }
                             }.frame(width: 185)
-                            Text("Show or hide this dock anywhere.").font(.caption).foregroundStyle(.secondary)
+                            Text("Pause or resume hover activation.").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }.padding(20).background(.background, in: RoundedRectangle(cornerRadius: 14))
+
+                motionControls(index)
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
@@ -187,6 +189,37 @@ struct SettingsView: View {
                 }
             }.padding(28)
         }.background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func motionControls(_ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            sectionTitle("REVEAL & ANIMATION", subtitle: "Give your dock a smooth entrance, at your own pace.")
+            Picker("Animation", selection: $store.docks[index].animationStyle) {
+                ForEach(DockAnimationStyle.allCases) { style in Text(style.title).tag(style) }
+            }.pickerStyle(.segmented)
+            timingSlider("Reveal delay", subtitle: "How long to hover before the dock appears.",
+                         value: $store.docks[index].revealDelay, range: 0...1.5)
+            timingSlider("Animation duration", subtitle: "Shorter is faster. Longer is a gentler rise.",
+                         value: $store.docks[index].animationDuration, range: 0.1...1.2)
+                .disabled(store.docks[index].animationStyle == .instant)
+            timingSlider("Hide delay", subtitle: "How long to wait after your pointer leaves.",
+                         value: $store.docks[index].hideDelay, range: 0...1)
+            Text("Slides in from the selected edge. Changes apply immediately and save automatically.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.padding(20).background(.background, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func timingSlider(_ title: String, subtitle: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.callout)
+                Spacer()
+                Text(value.wrappedValue.formatted(.number.precision(.fractionLength(2))) + " s")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Slider(value: value, in: range, step: 0.05).accessibilityLabel(title)
+            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
