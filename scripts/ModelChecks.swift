@@ -12,6 +12,7 @@ struct ModelChecks {
         precondition(Set(store.docks.map(\.edge)).count == 4, "New docks should fill unused screen edges")
         store.docks[1].items = [
             DockItem(name: "Website", kind: .website, target: "https://example.com"),
+            DockItem(name: "Clock", kind: .widget, target: "clock"),
             DockItem(name: "Shortcut", kind: .shortcut, target: "", keyCode: 8, option: true, shift: true, shortcutLabel: "C")
         ]
         store.docks[1].iconSize = 60
@@ -23,7 +24,7 @@ struct ModelChecks {
         store.docks[2].enabled = false
         let restored = DockStore(location: file)
         precondition(restored.docks == store.docks, "All dock and action settings must survive a save and reload")
-        precondition(restored.docks[1].items[1].keyLabel == "⌥⇧⌘C", "Shortcut labels must preserve their modifiers")
+        precondition(restored.docks[1].items[2].keyLabel == "⌥⇧⌘C", "Shortcut labels must preserve their modifiers")
         for id in restored.docks.map(\.id) { restored.removeDock(id) }
         precondition(restored.docks.isEmpty && restored.selectedID == nil, "Deleting the final dock should clear selection")
         precondition(DockStore(location: file).docks.isEmpty, "An intentionally empty setup must stay empty after restart")
