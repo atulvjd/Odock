@@ -14,9 +14,12 @@ struct ModelChecks {
             DockItem(name: "Website", kind: .website, target: "https://example.com"),
             DockItem(name: "Shortcut", kind: .shortcut, target: "", keyCode: 8, option: true, shift: true, shortcutLabel: "C")
         ]
-        store.docks[1].autoHide = true
         store.docks[1].iconSize = 60
         store.docks[1].offset = 120
+        store.docks[1].animationStyle = .slideAndFade
+        store.docks[1].revealDelay = 0.55
+        store.docks[1].animationDuration = 0.6
+        store.docks[1].hideDelay = 0.25
         store.docks[2].enabled = false
         let restored = DockStore(location: file)
         precondition(restored.docks == store.docks, "All dock and action settings must survive a save and reload")
@@ -24,12 +27,68 @@ struct ModelChecks {
         for id in restored.docks.map(\.id) { restored.removeDock(id) }
         precondition(restored.docks.isEmpty && restored.selectedID == nil, "Deleting the final dock should clear selection")
         precondition(DockStore(location: file).docks.isEmpty, "An intentionally empty setup must stay empty after restart")
+        let frame = CGRect(x: 100, y: 100, width: 80, height: 300)
+        for edge in Edge.allCases {
+            precondition(DockVisibility.shouldShow(mouse: CGPoint(x: 140, y: 250), frame: frame, edge: edge, suspended: false), "Hovering the middle of the resting area must reveal every dock, without reaching the screen edge")
+            precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: 500, y: 250), frame: frame, edge: edge, suspended: false), "Docks must hide after the pointer leaves their resting area")
+            precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: 140, y: 250), frame: frame, edge: edge, suspended: true), "Paused docks must stay hidden even while hovered")
+            precondition(!DockVisibility.shouldShow(mouse: CGPoint(x: 140, y: 450), frame: frame, edge: edge, suspended: false), "Hovering elsewhere along the same edge must not reveal a dock")
+        }
+        let edgeGaps: [(Edge, CGPoint)] = [(.left, CGPoint(x: 98, y: 250)), (.right, CGPoint(x: 182, y: 250)), (.top, CGPoint(x: 140, y: 402)), (.bottom, CGPoint(x: 140, y: 98))]
+        for (edge, mouse) in edgeGaps {
+            precondition(DockVisibility.shouldShow(mouse: mouse, frame: frame, edge: edge, suspended: false), "The small gap at the dock's screen edge should also activate it")
+        }
+        var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(store.docks)) as! [[String: Any]]
+        for i in legacy.indices {
+            legacy[i]["autoHide"] = false
+            for key in ["animationStyle", "revealDelay", "animationDuration", "hideDelay"] { legacy[i].removeValue(forKey: key) }
+        }
+        let migrated = try JSONDecoder().decode([DockConfiguration].self, from: JSONSerialization.data(withJSONObject: legacy))
+        var expected = store.docks
+        for i in expected.indices {
+            expected[i].animationStyle = .slide
+            expected[i].revealDelay = 0.2
+            expected[i].animationDuration = 0.3
+            expected[i].hideDelay = 0.15
+        }
+        precondition(migrated == expected, "Old settings should gain animation defaults while preserving docks and items")
+        checkHoverTiming()
         let invalid = Data("invalid-json".utf8)
         try invalid.write(to: file)
         let broken = DockStore(location: file)
         precondition(broken.error != nil, "Unreadable settings should report an error")
         let preserved = try Data(contentsOf: file)
         precondition(preserved == invalid, "Unreadable settings must be preserved")
-        print("Passed: starter setup, four edges, action persistence, shortcut modifiers, dock removal, empty setup, corrupt-file preservation.")
+        print("Passed: configuration and animation persistence, legacy migration, four-edge hover and slide directions, reveal/hide delays, cancellation, rapid re-entry, hotkey pause, zero-delay mode, corrupt-file preservation.")
+    }
+
+    static func checkHoverTiming() {
+        var timing = DockHoverTiming()
+        func update(_ hovered: Bool, _ now: Double, paused: Bool = false) -> Bool {
+            timing.update(hovered: hovered, suspended: paused, now: now, revealDelay: 0.2, hideDelay: 0.15)
+        }
+        precondition(!update(true, 0), "Entering should start a reveal delay")
+        precondition(!update(true, 0.1), "The dock should stay hidden during the reveal delay")
+        precondition(!update(false, 0.15), "Leaving early should cancel the pending reveal")
+        precondition(!update(true, 0.3), "Re-entering should start a new full delay")
+        precondition(!update(true, 0.4), "Time spent outside must not count towards reveal")
+        precondition(update(true, 0.5), "A continuous hover should reveal after the configured delay")
+        precondition(update(false, 0.6), "Leaving should start the hide delay")
+        precondition(update(true, 0.7), "Re-entering before hiding should keep the dock visible")
+        precondition(update(false, 0.8), "The next exit should start a fresh hide delay")
+        precondition(!update(false, 0.95), "The dock should hide after the configured delay")
+        precondition(!update(true, 1), "A hidden dock should wait before revealing again")
+        precondition(!update(true, 1.1, paused: true), "Pausing must cancel a pending reveal")
+        precondition(!update(true, 2), "Resuming must start a new hover delay")
+        precondition(update(true, 2.2), "A resumed dock should reveal normally")
+        precondition(!update(true, 2.3, paused: true), "Pausing a visible dock must immediately start hiding")
+        var instant = DockHoverTiming()
+        precondition(instant.update(hovered: true, suspended: false, now: 0, revealDelay: 0, hideDelay: 0), "Zero reveal delay should show immediately")
+        precondition(!instant.update(hovered: false, suspended: false, now: 0, revealDelay: 0, hideDelay: 0), "Zero hide delay should hide immediately")
+        let size = CGSize(width: 80, height: 300)
+        precondition(DockMotion.hiddenOffset(edge: .left, size: size) == CGSize(width: -80, height: 0), "Left docks slide from the left")
+        precondition(DockMotion.hiddenOffset(edge: .right, size: size) == CGSize(width: 80, height: 0), "Right docks slide from the right")
+        precondition(DockMotion.hiddenOffset(edge: .top, size: size) == CGSize(width: 0, height: -300), "Top docks slide down from the top")
+        precondition(DockMotion.hiddenOffset(edge: .bottom, size: size) == CGSize(width: 0, height: 300), "Bottom docks rise from the bottom")
     }
 }
