@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Odock}",
+            "name": "Debug Odock",
+            "target": "Odock",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Odock"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Odock}",
+            "name": "Release Odock",
+            "target": "Odock",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Odock"
+        }
+    ]
+}
