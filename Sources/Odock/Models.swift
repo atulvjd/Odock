@@ -143,18 +143,28 @@ enum DockMotion {
 }
 
 enum DockVisibility {
-    static func shouldShow(mouse: CGPoint, frame: CGRect, edge: Edge, suspended: Bool) -> Bool {
-        guard !suspended else { return false }
-        // Include the small gap between the panel and its screen edge.
-        // Use the same area when hidden and visible to avoid reveal/hide flicker.
-        var area = frame
+    static func shouldShow(mouse: CGPoint, frame: CGRect, screenFrame: CGRect, edge: Edge,
+                           revealed: Bool, suspended: Bool, mouseButtonDown: Bool = false) -> Bool {
+        guard !suspended, revealed || !mouseButtonDown,
+              mouse.x >= screenFrame.minX, mouse.x <= screenFrame.maxX,
+              mouse.y >= screenFrame.minY, mouse.y <= screenFrame.maxY else { return false }
+        // Hidden docks require the outermost screen point, beside their own segment.
+        // Open docks include the corridor from the edge to their buttons, including
+        // space reserved by the macOS menu bar or system Dock.
         switch edge {
-        case .left: area.origin.x -= 4; area.size.width += 4
-        case .right: area.size.width += 4
-        case .top: area.size.height += 4
-        case .bottom: area.origin.y -= 4; area.size.height += 4
+        case .left:
+            return mouse.y >= frame.minY && mouse.y <= frame.maxY &&
+                (revealed ? mouse.x <= frame.maxX : mouse.x < screenFrame.minX + 1)
+        case .right:
+            return mouse.y >= frame.minY && mouse.y <= frame.maxY &&
+                (revealed ? mouse.x >= frame.minX : mouse.x >= screenFrame.maxX - 1)
+        case .top:
+            return mouse.x >= frame.minX && mouse.x <= frame.maxX &&
+                (revealed ? mouse.y >= frame.minY : mouse.y >= screenFrame.maxY - 1)
+        case .bottom:
+            return mouse.x >= frame.minX && mouse.x <= frame.maxX &&
+                (revealed ? mouse.y <= frame.maxY : mouse.y < screenFrame.minY + 1)
         }
-        return area.contains(mouse)
     }
 }
 
