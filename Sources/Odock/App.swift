@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct OdockApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    var body: some Scene { Settings { EmptyView() } }
+    var body: some Scene { Settings { SettingsView(store: delegate.store) } }
 }
 
 @MainActor
@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             window.title = "Odock"
+            window.appearance = NSAppearance(named: .darkAqua)
             window.minSize = NSSize(width: 900, height: 680)
             window.contentView = NSHostingView(rootView: SettingsView(store: store))
             window.isReleasedWhenClosed = false
