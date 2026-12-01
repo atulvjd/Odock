@@ -112,6 +112,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Display").font(.caption).foregroundStyle(.secondary)
                             Picker("Display", selection: $store.docks[index].screenIndex) {
+                                Text("All displays").tag(-1)
                                 ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { i, screen in
                                     Text(screen.localizedName).tag(i)
                                 }
