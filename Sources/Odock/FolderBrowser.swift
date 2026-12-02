@@ -5,40 +5,59 @@ struct FolderBrowser: View {
     @ViewState private var directory: URL
     @ViewState private var entries: [URL] = []
     @ViewState private var failure: String?
-    init(path: String) { _directory = ViewState(initialValue: URL(fileURLWithPath: path)) }
+    let iconSize: CGFloat
+    @ViewState private var hovered: String?
+    init(path: String, iconSize: CGFloat) {
+        self.iconSize = iconSize
+        _directory = ViewState(initialValue: URL(fileURLWithPath: path))
+    }
+
+    private var cellWidth: CGFloat { iconSize + 42 }
+    private var cellHeight: CGFloat { iconSize + 52 }
+    private var gridHeight: CGFloat {
+        min(420, CGFloat(max(1, (entries.count + 3) / 3)) * (cellHeight + 8))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 14) {
             HStack {
-                Button { directory.deleteLastPathComponent() } label: { Image(systemName: "arrow.up") }
+                Button { directory.deleteLastPathComponent() } label: { Image(systemName: "chevron.left").frame(width: 24, height: 24) }
                     .disabled(directory.path == "/").help("Parent folder")
-                Text(directory.lastPathComponent.isEmpty ? "/" : directory.lastPathComponent).font(.headline).lineLimit(1)
-                Spacer()
-                Button("Open in Finder") { NSWorkspace.shared.open(directory) }
+                Spacer(minLength: 0)
+                Text(directory.lastPathComponent.isEmpty ? "/" : directory.lastPathComponent)
+                    .font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Color.clear.frame(width: 24, height: 24)
             }
-            Divider()
-            if let failure { Text(failure).foregroundStyle(.secondary).padding() }
-            else if entries.isEmpty { Text("This folder is empty").foregroundStyle(.secondary).padding() }
-            else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        ForEach(entries, id: \.path) { url in
-                            Button {
-                                if Self.browsable(url) { directory = url }
-                                else if !NSWorkspace.shared.open(url) { failure = "Could not open \(url.lastPathComponent)." }
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 26, height: 26)
-                                    Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                                    Spacer()
-                                    if Self.browsable(url) { Image(systemName: "chevron.right").foregroundStyle(.secondary) }
-                                }.padding(8).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                        }
+            if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).padding() }
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(cellWidth), spacing: 4), count: 3), spacing: 8) {
+                    ForEach(entries, id: \.path) { url in
+                        Button {
+                            if Self.browsable(url) { directory = url }
+                            else if !NSWorkspace.shared.open(url) { failure = "Could not open \(url.lastPathComponent)." }
+                        } label: {
+                            tile(name: url.lastPathComponent, key: url.path) {
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                                    .resizable().scaledToFit()
+                            }
+                        }.buttonStyle(.plain).help(url.lastPathComponent)
                     }
-                }.frame(maxHeight: 400)
+                    Button { NSWorkspace.shared.open(directory) } label: {
+                        tile(name: "Open in Finder", key: "finder") {
+                            Image(systemName: "arrowshape.turn.up.right.circle")
+                                .resizable().scaledToFit().foregroundStyle(.secondary).padding(3)
+                        }
+                    }.buttonStyle(.plain)
+                }
+            }.frame(height: gridHeight)
+            if entries.isEmpty && failure == nil {
+                Text("This folder is empty").font(.caption).foregroundStyle(.secondary)
             }
-        }.padding(16).frame(width: 340).background(DockTheme.panel)
+        }
+        .padding(14)
+        .frame(width: cellWidth * 3 + 8 + 28)
+        .background(.ultraThinMaterial)
         .preferredColorScheme(.dark)
         .task(id: directory) {
             do {
@@ -47,6 +66,20 @@ struct FolderBrowser: View {
                 failure = nil
             } catch { entries = []; failure = error.localizedDescription }
         }
+    }
+
+    private func tile<Icon: View>(name: String, key: String, @ViewBuilder icon: () -> Icon) -> some View {
+        VStack(spacing: 7) {
+            icon().frame(width: iconSize, height: iconSize)
+            Text(name).font(.system(size: min(13, max(10, iconSize * 0.28))))
+                .lineLimit(2).multilineTextAlignment(.center).truncationMode(.middle)
+                .frame(height: 30, alignment: .top)
+        }
+        .padding(.top, 8)
+        .frame(width: cellWidth, height: cellHeight, alignment: .top)
+        .background(hovered == key ? Color.white.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onHover { hovered = $0 ? key : nil }
     }
 
     static func browsable(_ url: URL) -> Bool {
