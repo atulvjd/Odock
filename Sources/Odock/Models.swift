@@ -193,7 +193,7 @@ final class DockStore: ObservableObject {
             do { docks = try JSONDecoder().decode([DockConfiguration].self, from: Data(contentsOf: self.location)) }
             catch { self.error = "Could not read saved docks: \(error.localizedDescription). Your saved file has been preserved." }
         } else {
-            docks = [DockConfiguration(name: "Everyday", edge: .left, hotkeyNumber: 1, items: [
+            docks = [DockConfiguration(name: "Everyday", edge: .top, hotkeyNumber: 1, items: [
                 DockItem(name: "Finder", kind: .application, target: "/System/Library/CoreServices/Finder.app"),
                 DockItem(name: "Safari", kind: .application, target: "/Applications/Safari.app"),
                 DockItem(name: "Downloads", kind: .file, target: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads").path),
