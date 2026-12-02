@@ -37,6 +37,8 @@ struct DockStrip: View {
             Group {
             if item.kind == .widget {
                 WidgetTile(item: item, size: dock.iconSize)
+            } else if item.kind == .systemControl {
+                SystemControlTile(item: item, size: dock.iconSize, opened: folderChanged)
             } else {
             Button {
                 if item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)) { folder = item }
