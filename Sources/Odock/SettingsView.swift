@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var store: DockStore
+    @ObservedObject private var login = LoginController.shared
     @ViewState private var editingItem: DockItem? = nil
     @ViewState private var confirmDelete = false
 
@@ -40,6 +41,14 @@ struct SettingsView: View {
                     Label("New dock", systemImage: "plus").frame(maxWidth: .infinity)
                 }.controlSize(.large).padding(16)
                 Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
+                        .toggleStyle(.switch).font(.caption)
+                    if let message = login.message {
+                        Text(message).font(.caption2).foregroundStyle(.secondary)
+                        Button("Login Items settings") { login.openSettings() }.font(.caption)
+                    }
+                }.padding(16).onAppear { login.refresh() }
                 HStack {
                     Image(systemName: "menubar.arrow.up.rectangle")
                     Text("Always available in your menu bar")
