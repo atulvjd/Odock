@@ -7,6 +7,18 @@ struct ModelChecks {
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("configuration.json")
         let store = DockStore(location: file)
+        for lengths: [CGFloat] in [[100, 150, 200], [2000, 1800, 1400], [100]] {
+            let slots = DockEdgeArrangement.distribute(lengths: lengths, available: 1000, minimumGap: 24)
+            let gap = slots[0].origin
+            precondition(abs(1000 - slots.last!.origin - slots.last!.length - gap) < 0.001)
+            for i in 1..<slots.count {
+                precondition(abs(slots[i].origin - slots[i-1].origin - slots[i-1].length - gap) < 0.001)
+                precondition(slots[i].origin >= slots[i-1].origin + slots[i-1].length)
+            }
+            precondition(gap >= 24)
+        }
+        precondition(DockEdgeArrangement.distribute(lengths: [], available: 1000, minimumGap: 24).isEmpty)
+
         var gridDock = DockConfiguration(name: "Grid", edge: .right)
         gridDock.gridColumns = 3
         gridDock.gridRows = 2
@@ -58,6 +70,8 @@ struct ModelChecks {
         ]
         store.docks[1].iconSize = 60
         store.docks[1].offset = 120
+        store.docks[1].autoArrange = true
+        store.docks[1].edgeGap = 32
         store.docks[1].screenIndex = -1
         store.docks[1].animationStyle = .slideAndFade
         store.docks[1].revealDelay = 0.55
