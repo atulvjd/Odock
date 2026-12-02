@@ -55,6 +55,8 @@ struct DockItem: Identifiable, Codable, Equatable {
     var control = false
     var shift = false
     var shortcutLabel: String = "A"
+    var columnSpan: Int? = nil
+    var rowSpan: Int? = nil
     var keyLabel: String {
         (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + shortcutLabel
     }
@@ -82,6 +84,8 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var screenIndex = 0
     var hotkeyNumber = 0
     var items: [DockItem] = []
+    var gridColumns = 0
+    var gridRows = 0
     var animationStyle: DockAnimationStyle = .slide
     var revealDelay: Double = 0.2
     var animationDuration: Double = 0.3
@@ -91,7 +95,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
-        case animationStyle, revealDelay, animationDuration, hideDelay
+        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows
     }
 
     init(from decoder: Decoder) throws {
@@ -105,6 +109,8 @@ extension DockConfiguration {
         screenIndex = try values.decodeIfPresent(Int.self, forKey: .screenIndex) ?? 0
         hotkeyNumber = try values.decodeIfPresent(Int.self, forKey: .hotkeyNumber) ?? 0
         items = try values.decodeIfPresent([DockItem].self, forKey: .items) ?? []
+        gridColumns = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridColumns) ?? 0))
+        gridRows = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridRows) ?? 0))
         animationStyle = try values.decodeIfPresent(DockAnimationStyle.self, forKey: .animationStyle) ?? .slide
         revealDelay = min(1.5, max(0, try values.decodeIfPresent(Double.self, forKey: .revealDelay) ?? 0.2))
         animationDuration = min(1.2, max(0.1, try values.decodeIfPresent(Double.self, forKey: .animationDuration) ?? 0.3))
