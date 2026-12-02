@@ -1,0 +1,48 @@
+import Foundation
+
+struct DockGrid {
+    struct Placement {
+        let id: UUID
+        let row: Int
+        let column: Int
+        let columns: Int
+        let rows: Int
+    }
+    let columns: Int
+    let rows: Int
+    let visibleRows: Int
+    let unit: CGFloat
+    let placements: [Placement]
+    var contentSize: CGSize { CGSize(width: CGFloat(columns) * unit - 8, height: CGFloat(rows) * unit - 8) }
+    var panelSize: CGSize { CGSize(width: CGFloat(columns) * unit + 24, height: CGFloat(visibleRows) * unit + 24) }
+
+    init(_ dock: DockConfiguration) {
+        unit = dock.iconSize + 12
+        let autoColumns = dock.edge.vertical ? (dock.items.contains { $0.kind == .widget } ? 2 : 1) : min(12, max(1, dock.items.reduce(0) { $0 + ($1.columnSpan ?? ($1.kind == .widget ? 2 : 1)) }))
+        columns = max(1, dock.gridColumns == 0 ? autoColumns : dock.gridColumns)
+        let columnCount = columns
+        var occupied: Set<Int> = []
+        var result: [Placement] = []
+        var lastRow = 1
+        for item in dock.items {
+            let width = min(columns, max(1, item.columnSpan ?? (item.kind == .widget ? 2 : 1)))
+            let height = min(4, max(1, item.rowSpan ?? 1))
+            var index = 0
+            while true {
+                let row = index / columns
+                let column = index % columns
+                let cells = (row..<(row + height)).flatMap { r in (column..<(column + width)).map { r * columnCount + $0 } }
+                if column + width <= columns && cells.allSatisfy({ !occupied.contains($0) }) {
+                    occupied.formUnion(cells)
+                    result.append(Placement(id: item.id, row: row, column: column, columns: width, rows: height))
+                    lastRow = max(lastRow, row + height)
+                    break
+                }
+                index += 1
+            }
+        }
+        placements = result
+        rows = lastRow
+        visibleRows = dock.gridRows == 0 ? rows : max(1, dock.gridRows)
+    }
+}
