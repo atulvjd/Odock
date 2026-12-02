@@ -262,6 +262,8 @@ struct ItemIcon: View {
         Group {
             if item.kind == .application || item.kind == .file {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: item.target)).resizable().scaledToFit()
+            } else if item.kind == .website {
+                WebsiteIcon(target: item.target, size: size)
             } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.25).fill(item.kind == .website ? Color.blue.gradient : Color.orange.gradient)
