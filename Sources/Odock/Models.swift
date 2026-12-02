@@ -194,6 +194,7 @@ enum DockDisplays {
 final class DockStore: ObservableObject {
     @Published var docks: [DockConfiguration] = [] { didSet { save() } }
     @Published var selectedID: UUID?
+    @Published var arranging = false
     @Published var error: String?
     var changed: (() -> Void)?
     private let location: URL
