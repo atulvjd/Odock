@@ -9,6 +9,7 @@ enum DockWidget: String, CaseIterable, Identifiable {
 struct WidgetTile: View {
     let item: DockItem
     let size: CGFloat
+    var tileSize: CGSize? = nil
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -33,8 +34,10 @@ struct WidgetTile: View {
                 }
             }
             .monospacedDigit()
-            .frame(width: size * 2.6, height: size + 4, alignment: .leading)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
+            .frame(width: tileSize?.width ?? size * 2.6 + 20, height: tileSize?.height ?? size + 4, alignment: .center)
+            .minimumScaleFactor(0.6)
+            .clipped()
             .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
         }
         .help(item.name)
