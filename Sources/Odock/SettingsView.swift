@@ -292,6 +292,7 @@ struct ItemEditor: View {
     private var valid: Bool {
         guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         if item.kind == .widget { return DockWidget(rawValue: item.target) != nil }
+        if item.kind == .systemControl { return SystemControlKind(rawValue: item.target) != nil }
         if item.kind == .shortcut { return !recording }
         if item.kind == .website {
             let value = item.target.contains("://") ? item.target : "https://" + item.target
@@ -313,16 +314,25 @@ struct ItemEditor: View {
             }
             Picker("Type", selection: $item.kind) {
                 ForEach(ActionKind.allCases) { kind in Text(kind.title).tag(kind) }
-            }.pickerStyle(.segmented).onChange(of: item.kind) { _, kind in
+            }.pickerStyle(.menu).onChange(of: item.kind) { _, kind in
                 recording = false
                 item.target = kind == .widget ? DockWidget.clock.rawValue : ""
+                if kind == .systemControl { item.target = SystemControlKind.controls.rawValue; item.name = "System controls" }
                 if kind == .widget && item.name.isEmpty { item.name = "Clock" }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
                 TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
             }
-            if item.kind == .widget {
+            if item.kind == .systemControl {
+                Picker("Control", selection: $item.target) {
+                    ForEach(SystemControlKind.allCases) { control in Text(control.title).tag(control.rawValue) }
+                }.onChange(of: item.target) { old, new in
+                    if item.name == SystemControlKind(rawValue: old)?.title { item.name = SystemControlKind(rawValue: new)?.title ?? "System control" }
+                }
+                Text("Sound includes live output-volume control. Other controls open their macOS settings panels; protected system switches are managed there.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if item.kind == .widget {
                 Picker("Widget", selection: $item.target) {
                     ForEach(DockWidget.allCases) { widget in Text(widget.title).tag(widget.rawValue) }
                 }.onChange(of: item.target) { old, new in
