@@ -17,6 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        if !UserDefaults.standard.bool(forKey: "topEdgeFoldersMigration") {
+            for index in store.docks.indices { store.docks[index].edge = .top }
+            UserDefaults.standard.set(true, forKey: "topEdgeFoldersMigration")
+        }
+        LoginController.shared.enableInitially()
         manager = DockWindowManager(store: store)
         manager.settings = { [weak self] in self?.showSettings() }
         store.changed = { [weak self] in
@@ -34,7 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit Odock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem?.menu = menu
         manager.reload()
-        showSettings()
+        if !UserDefaults.standard.bool(forKey: "backgroundLaunchConfigured") {
+            showSettings()
+            UserDefaults.standard.set(true, forKey: "backgroundLaunchConfigured")
+        }
     }
 
     @objc func addDock() { store.addDock(); showSettings() }
