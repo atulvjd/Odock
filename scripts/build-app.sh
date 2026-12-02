@@ -16,12 +16,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.odock.app</string>
 <key>CFBundleExecutable</key><string>Odock</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.4.1</string>
-<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleShortVersionString</key><string>1.5.0</string>
+<key>CFBundleVersion</key><string>14</string>
 <key>NSLocationUsageDescription</key><string>Odock uses location permission to discover nearby Wi-Fi network names.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Odock uses location permission to discover nearby Wi-Fi network names.</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>Odock reads Spotify track information and controls playback when you connect the Spotify widget.</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
