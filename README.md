@@ -20,6 +20,7 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 - Create multiple docks on the left, right, top, or bottom of any connected display. Docks sharing an edge are arranged next to each other; long docks scroll.
 - Select **Display → All displays** to mirror a dock on every connected screen. Each copy reveals independently at its screen edge; its hotkey pauses or resumes all copies. Connecting or disconnecting displays updates the copies automatically.
 - Add applications, files, folders, websites, and recorded keyboard shortcuts. Edit, reorder, and remove items in settings.
+- Website items fetch their favicon directly from the site, including linked icon paths. Icons are cached for the app session; unavailable icons keep the globe fallback.
 - Folder items expand into a vertical, scrollable content browser. Click subfolders to navigate, use the up arrow to return, or choose Open in Finder. Application bundles open normally. The dock stays visible while its folder browser is open.
 - The settings button is removed from the dock. Use the Odock menu-bar icon for settings. Existing docks move to the top edge once when upgrading to 1.2.0; you can still choose another edge afterward.
 - Launch at login is enabled initially using macOS Login Items. Control it with the sidebar switch, and approve it in System Settings if macOS requests approval. Subsequent launches run in the background. Keep the app at a stable location (preferably Applications) when enabling login launch.
