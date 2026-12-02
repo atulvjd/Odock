@@ -20,6 +20,9 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 - Create multiple docks on the left, right, top, or bottom of any connected display. Docks sharing an edge are arranged next to each other; long docks scroll.
 - Select **Display → All displays** to mirror a dock on every connected screen. Each copy reveals independently at its screen edge; its hotkey pauses or resumes all copies. Connecting or disconnecting displays updates the copies automatically.
 - Add applications, files, folders, websites, and recorded keyboard shortcuts. Edit, reorder, and remove items in settings.
+- Folder items expand into a vertical, scrollable content browser. Click subfolders to navigate, use the up arrow to return, or choose Open in Finder. Application bundles open normally. The dock stays visible while its folder browser is open.
+- The settings button is removed from the dock. Use the Odock menu-bar icon for settings. Existing docks move to the top edge once when upgrading to 1.2.0; you can still choose another edge afterward.
+- Launch at login is enabled initially using macOS Login Items. Control it with the sidebar switch, and approve it in System Settings if macOS requests approval. Subsequent launches run in the background. Keep the app at a stable location (preferably Applications) when enabling login launch.
 - Choose **Add item → Live widget** to add a live clock, calendar date tile, or system uptime tile alongside shortcuts. Widget docks expand to fit their tiles on vertical edges.
 - Adjust icon size and position. Hidden docks reveal only at the outermost point of the actual screen edge beside their dock segment. Moving near the edge, hovering over the dock’s resting area, or dragging a scrollbar does not reveal them. After revealing, move onto the dock to use its items, then move away to hide it. This works across the space reserved by the macOS menu bar and system Dock.
 - Under **Reveal & Animation**, choose Slide, Slide & fade, or Instant. Set reveal delay (0–1.5 seconds), animation duration (0.1–1.2 seconds), and hide delay (0–1 second) separately for each dock. Existing docks start with a 0.2-second reveal delay, a 0.3-second slide, and a 0.15-second hide delay. System Reduce Motion disables sliding.
@@ -28,4 +31,4 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 
 Keyboard shortcut items send their recorded keys to the focused application. On first use, macOS requests **System Settings → Privacy & Security → Accessibility → Odock**. Application, file, and website actions do not need that permission. Position, display, and keyboard mappings depend on your Mac; shortcut labels use the keyboard layout active when recorded.
 
-The app is locally ad-hoc signed for development. Distribution signing, automatic login launch, drag-and-drop, and custom themes are not included yet.
+The app is locally ad-hoc signed for development. Distribution signing, drag-and-drop, and custom themes are not included yet.
