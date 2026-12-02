@@ -19,6 +19,7 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 
 - Create multiple docks on the left, right, top, or bottom of any connected display. Docks sharing an edge are arranged next to each other; long docks scroll.
 - Select **Display → All displays** to mirror a dock on every connected screen. Each copy reveals independently at its screen edge; its hotkey pauses or resumes all copies. Connecting or disconnecting displays updates the copies automatically.
+- Enable **Auto-arrange docks on this edge** to distribute enabled docks evenly along each display edge, including equal outer margins. Set a minimum gap; docks scroll internally when they need to shrink to fit. This setting applies to docks sharing that edge and temporarily overrides their manual offsets.
 - Set **Columns** and **Rows** independently (1–12, or Auto) to arrange a dock as a grid. Extra content scrolls instead of overlapping. Widget items have **Width** and **Height** controls (1–4 cells), including 2×1 and 1×2 shapes. Spans wider than a dock are constrained to its column count.
 - Add applications, files, folders, websites, and recorded keyboard shortcuts. Edit, reorder, and remove items in settings.
 - Website items fetch their favicon directly from the site, including linked icon paths. Icons are cached for the app session; unavailable icons keep the globe fallback.
