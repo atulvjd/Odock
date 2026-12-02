@@ -41,6 +41,7 @@ struct SettingsView: View {
                     Label("New dock", systemImage: "plus").frame(maxWidth: .infinity)
                 }.controlSize(.large).padding(16)
                 Divider()
+                Toggle("Arrange dock items", isOn: $store.arranging).toggleStyle(.switch).font(.caption).padding(16)
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
                         .toggleStyle(.switch).font(.caption)
@@ -66,6 +67,11 @@ struct SettingsView: View {
                     Button("Create your first dock") { store.addDock() }.buttonStyle(.borderedProminent)
                 }
             }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let id = store.selectedID else { return false }
+            store.insertDropped(urls, into: id)
+            return !urls.isEmpty
         }
         .tint(DockTheme.accent)
         .preferredColorScheme(.dark)
