@@ -7,6 +7,9 @@ struct ModelChecks {
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("configuration.json")
         let store = DockStore(location: file)
+        let iconBase = URL(string: "https://example.com/")!
+        let iconHTML = "<link href='/brand.png' rel='shortcut icon'><link REL=icon href=//cdn.example.com/icon.ico><link rel=stylesheet href='/style.css'><link rel=icon href='javascript:bad'>"
+        precondition(WebsiteIconCache.iconLinks(html: iconHTML, base: iconBase).map(\.absoluteString) == ["https://example.com/brand.png", "https://cdn.example.com/icon.ico"], "Favicon discovery must resolve relative and CDN URLs while ignoring non-icons and unsafe schemes")
         precondition(DockDisplays.indices(selection: -1, count: 3) == [0, 1, 2])
         precondition(DockDisplays.indices(selection: -1, count: 1) == [0])
         precondition(DockDisplays.indices(selection: -1, count: 0).isEmpty)
