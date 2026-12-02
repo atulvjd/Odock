@@ -11,6 +11,8 @@ struct DockStrip: View {
     let dock: DockConfiguration
     let store: DockStore
     let settings: () -> Void
+    var folderChanged: (Bool) -> Void = { _ in }
+    @ViewState private var folder: DockItem? = nil
     @ViewState private var hovered: UUID? = nil
 
     var body: some View {
@@ -23,6 +25,11 @@ struct DockStrip: View {
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.23), lineWidth: 1))
         .padding(6)
         .environment(\.colorScheme, .dark)
+        .popover(item: $folder, arrowEdge: dock.edge == .top ? .top : .bottom) { item in
+            FolderBrowser(path: item.target)
+        }
+        .onChange(of: folder?.id) { _, value in folderChanged(value != nil) }
+        .onDisappear { folderChanged(false) }
     }
 
     @ViewBuilder private var contents: some View {
@@ -30,7 +37,10 @@ struct DockStrip: View {
             if item.kind == .widget {
                 WidgetTile(item: item, size: dock.iconSize)
             } else {
-            Button { store.run(item) } label: {
+            Button {
+                if item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)) { folder = item }
+                else { store.run(item) }
+            } label: {
                 ItemIcon(item: item, size: dock.iconSize)
                     .scaleEffect(hovered == item.id ? 1.12 : 1)
                     .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
@@ -42,21 +52,14 @@ struct DockStrip: View {
             .animation(.easeOut(duration: 0.15), value: hovered)
             }
         }
-        if !dock.items.isEmpty {
-            Rectangle().fill(.primary.opacity(0.13))
-                .frame(width: dock.edge.vertical ? dock.iconSize - 8 : 1, height: dock.edge.vertical ? 1 : dock.iconSize - 8)
-        }
-        Button(action: settings) {
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 18, weight: .medium)).foregroundStyle(.secondary)
-                .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
-        }.buttonStyle(.plain).help("Configure \(dock.name)")
+
     }
 }
 
 @MainActor
 final class DockPresentationState: ObservableObject {
     @Published var revealed = false
+    var folderOpen = false
 }
 
 struct AnimatedDockStrip: View {
@@ -73,9 +76,9 @@ struct AnimatedDockStrip: View {
         let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: size)
         Group {
             if dock.edge.vertical {
-                ScrollView(.vertical, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings) }
+                ScrollView(.vertical, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 }) }
             } else {
-                ScrollView(.horizontal, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings) }
+                ScrollView(.horizontal, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 }) }
             }
         }
         .frame(width: size.width, height: size.height)
@@ -163,7 +166,7 @@ final class DockWindowManager {
             let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
             let available = dock.edge.vertical ? screen.visibleFrame.height : screen.visibleFrame.width
             func length(_ value: DockConfiguration) -> CGFloat {
-                let base = CGFloat(value.items.count + 1) * (value.iconSize + 12) + 32
+                let base = CGFloat(max(1, value.items.count)) * (value.iconSize + 12) + 32
                 return base + (value.edge.vertical ? 0 : CGFloat(value.items.filter { $0.kind == .widget }.count) * (value.iconSize * 1.6 + 16))
             }
             let total = siblings.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) } + CGFloat(max(0, siblings.count - 1)) * 8
@@ -225,7 +228,7 @@ final class DockWindowManager {
             let hovered = DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
                 edge: dock.edge, revealed: timing.visible, suspended: false,
                 mouseButtonDown: NSEvent.pressedMouseButtons != 0)
-            let show = timing.update(hovered: hovered, suspended: manuallyHidden.contains(dock.id), now: now,
+            let show = timing.update(hovered: hovered || (presentation.folderOpen && timing.visible), suspended: manuallyHidden.contains(dock.id), now: now,
                                      revealDelay: dock.revealDelay, hideDelay: dock.hideDelay)
             hoverTiming[instance] = timing
             if show {
