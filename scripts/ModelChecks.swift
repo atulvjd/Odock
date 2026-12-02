@@ -6,6 +6,21 @@ struct ModelChecks {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("odock-check-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("configuration.json")
+        let editing = DockStore(location: directory.appendingPathComponent("editing.json"))
+        let editID = editing.docks[0].id
+        editing.docks[0].items = []
+        let website = URL(string: "https://example.com")!
+        editing.insertDropped([website, website], into: editID)
+        precondition(editing.docks[0].items.count == 1, "Duplicate drops should not duplicate shortcuts")
+        editing.insertDropped([URL(fileURLWithPath: directory.path)], into: editID)
+        precondition(editing.docks[0].items.count == 2)
+        let moved = editing.docks[0].items[1].id
+        editing.insertDropped([URL(string: "odock-item://move/\(moved)")!], into: editID, before: editing.docks[0].items[0].id)
+        precondition(editing.docks[0].items[0].id == moved, "Dragging should reorder the existing item")
+        editing.docks[0].items.append(DockItem(name: "Clock", kind: .widget, target: "clock"))
+        let widgetID = editing.docks[0].items.last!.id
+        editing.resizeWidget(widgetID, dockID: editID, columns: 9, rows: 0)
+        precondition(editing.docks[0].items.last!.columnSpan == 4 && editing.docks[0].items.last!.rowSpan == 1)
         let store = DockStore(location: file)
         for lengths: [CGFloat] in [[100, 150, 200], [2000, 1800, 1400], [100]] {
             let slots = DockEdgeArrangement.distribute(lengths: lengths, available: 1000, minimumGap: 24)
