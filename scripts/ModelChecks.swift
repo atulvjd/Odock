@@ -7,6 +7,13 @@ struct ModelChecks {
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("configuration.json")
         let store = DockStore(location: file)
+        for control in SystemControlKind.allCases {
+            precondition(control.settingsURL.scheme == "x-apple.systempreferences")
+            precondition(!control.title.isEmpty && !control.symbol.isEmpty)
+        }
+        let controlItem = DockItem(name: "Sound", kind: .systemControl, target: SystemControlKind.sound.rawValue)
+        let restoredControl = try JSONDecoder().decode(DockItem.self, from: JSONEncoder().encode(controlItem))
+        precondition(restoredControl == controlItem)
         let iconBase = URL(string: "https://example.com/")!
         let iconHTML = "<link href='/brand.png' rel='shortcut icon'><link REL=icon href=//cdn.example.com/icon.ico><link rel=stylesheet href='/style.css'><link rel=icon href='javascript:bad'>"
         precondition(WebsiteIconCache.iconLinks(html: iconHTML, base: iconBase).map(\.absoluteString) == ["https://example.com/brand.png", "https://cdn.example.com/icon.ico"], "Favicon discovery must resolve relative and CDN URLs while ignoring non-icons and unsafe schemes")
