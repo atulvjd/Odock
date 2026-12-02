@@ -131,6 +131,17 @@ struct SettingsView: View {
                     Picker("Screen edge", selection: $store.docks[index].edge) {
                         ForEach(Edge.allCases) { edge in Label(edge.title, systemImage: edge.symbol).tag(edge) }
                     }.pickerStyle(.segmented)
+                    HStack {
+                        Picker("Columns", selection: $store.docks[index].gridColumns) {
+                            Text("Auto").tag(0)
+                            ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
+                        }
+                        Picker("Rows", selection: $store.docks[index].gridRows) {
+                            Text("Auto").tag(0)
+                            ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
+                        }
+                    }
+                    Text("Grid cells follow icon size. Extra rows scroll when items exceed the selected grid.").font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 20) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
@@ -330,9 +341,17 @@ struct ItemEditor: View {
                 }.onChange(of: item.target) { old, new in
                     if item.name == SystemControlKind(rawValue: old)?.title { item.name = SystemControlKind(rawValue: new)?.title ?? "System control" }
                 }
-                Text("Sound includes live output-volume control. Other controls open their macOS settings panels; protected system switches are managed there.")
+                Text("Wi-Fi includes a live switch and network connections; Sound includes output volume. Other protected controls open their macOS settings panels.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if item.kind == .widget {
+                HStack {
+                    Picker("Width", selection: Binding(get: { item.columnSpan ?? 2 }, set: { item.columnSpan = $0 })) {
+                        ForEach(1...4, id: \.self) { Text("\($0) cells").tag($0) }
+                    }
+                    Picker("Height", selection: Binding(get: { item.rowSpan ?? 1 }, set: { item.rowSpan = $0 })) {
+                        ForEach(1...4, id: \.self) { Text("\($0) cells").tag($0) }
+                    }
+                }
                 Picker("Widget", selection: $item.target) {
                     ForEach(DockWidget.allCases) { widget in Text(widget.title).tag(widget.rawValue) }
                 }.onChange(of: item.target) { old, new in
