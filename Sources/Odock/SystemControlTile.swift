@@ -59,7 +59,10 @@ struct SystemControlTile: View {
                 .frame(width: size + 4, height: size + 4)
                 .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
         }.buttonStyle(.plain)
-        .popover(isPresented: $showing) { SystemControlPanel(kind: kind) }
+        .popover(isPresented: $showing) {
+            if kind == .wifi { WiFiPanel() }
+            else { SystemControlPanel(kind: kind) }
+        }
         .onChange(of: showing) { _, value in opened(value) }
         .onDisappear { opened(false) }
     }
@@ -67,6 +70,7 @@ struct SystemControlTile: View {
 
 struct SystemControlPanel: View {
     let kind: SystemControlKind
+    @ViewState private var showingWiFi = false
     @ViewState private var volume: Double = 0
     @ViewState private var available = false
     @ViewState private var failure: String?
@@ -111,10 +115,12 @@ struct SystemControlPanel: View {
             if kind == .controls {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(SystemControlKind.allCases.filter { $0 != .controls }) { control in
-                        Button { open(control) } label: {
+                        Button {
+                            if control == .wifi { showingWiFi = true } else { open(control) }
+                        } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Label(control.title, systemImage: control.symbol).font(.caption.weight(.medium))
-                                Text("Open settings ↗").font(.caption2).foregroundStyle(.secondary)
+                                Text(control == .wifi ? "Networks & switch" : "Open settings ↗").font(.caption2).foregroundStyle(.secondary)
                             }.frame(maxWidth: .infinity, minHeight: 42, alignment: .leading).padding(8)
                         }.buttonStyle(.bordered)
                     }
@@ -128,6 +134,7 @@ struct SystemControlPanel: View {
                 .font(.caption2).foregroundStyle(.secondary)
         }.padding(18).frame(width: 360).background(DockTheme.panel).preferredColorScheme(.dark)
         .onAppear { refresh() }
+        .popover(isPresented: $showingWiFi) { WiFiPanel() }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in refresh() }
     }
     private func refresh() {
