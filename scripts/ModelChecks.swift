@@ -7,6 +7,32 @@ struct ModelChecks {
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("configuration.json")
         let store = DockStore(location: file)
+        var gridDock = DockConfiguration(name: "Grid", edge: .right)
+        gridDock.gridColumns = 3
+        gridDock.gridRows = 2
+        gridDock.items = [
+            DockItem(name: "Wide", kind: .widget, target: "uptime", columnSpan: 2, rowSpan: 1),
+            DockItem(name: "Tall", kind: .widget, target: "calendar", columnSpan: 1, rowSpan: 2),
+            DockItem(name: "App", kind: .application, target: "/Applications/Safari.app"),
+            DockItem(name: "Another", kind: .application, target: "/Applications/Safari.app")
+        ]
+        let grid = DockGrid(gridDock)
+        precondition(grid.columns == 3 && grid.visibleRows == 2)
+        var occupied: Set<Int> = []
+        for placement in grid.placements {
+            precondition(placement.column + placement.columns <= grid.columns)
+            for row in placement.row..<(placement.row + placement.rows) {
+                for column in placement.column..<(placement.column + placement.columns) {
+                    precondition(occupied.insert(row * grid.columns + column).inserted, "Grid items must never overlap")
+                }
+            }
+        }
+        precondition(grid.placements[0].columns == 2 && grid.placements[1].rows == 2)
+        let restoredGrid = try JSONDecoder().decode(DockConfiguration.self, from: JSONEncoder().encode(gridDock))
+        precondition(restoredGrid == gridDock, "Grid settings and item spans must persist")
+        gridDock.gridColumns = 1
+        precondition(DockGrid(gridDock).placements.allSatisfy { $0.columns == 1 }, "Oversized widget spans must fit a narrow grid")
+
         for control in SystemControlKind.allCases {
             precondition(control.settingsURL.scheme == "x-apple.systempreferences")
             precondition(!control.title.isEmpty && !control.symbol.isEmpty)
