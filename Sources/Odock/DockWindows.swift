@@ -16,10 +16,9 @@ struct DockStrip: View {
     @ViewState private var hovered: UUID? = nil
 
     var body: some View {
-        Group {
-            if dock.edge.vertical { VStack(spacing: 8) { contents } }
-            else { HStack(spacing: 8) { contents } }
-        }
+        let grid = DockGrid(dock)
+        ZStack(alignment: .topLeading) { contents }
+        .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
         .padding(10)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.23), lineWidth: 1))
@@ -33,10 +32,12 @@ struct DockStrip: View {
     }
 
     @ViewBuilder private var contents: some View {
+        let grid = DockGrid(dock)
         ForEach(dock.items) { item in
+            if let placement = grid.placements.first(where: { $0.id == item.id }) {
             Group {
             if item.kind == .widget {
-                WidgetTile(item: item, size: dock.iconSize)
+                WidgetTile(item: item, size: dock.iconSize, tileSize: CGSize(width: CGFloat(placement.columns) * grid.unit - 8, height: CGFloat(placement.rows) * grid.unit - 8))
             } else if item.kind == .systemControl {
                 SystemControlTile(item: item, size: dock.iconSize, opened: folderChanged)
             } else {
@@ -57,6 +58,9 @@ struct DockStrip: View {
             }
             .background(HoverName(name: item.name))
             .accessibilityLabel(item.name)
+            .frame(width: CGFloat(placement.columns) * grid.unit - 8, height: CGFloat(placement.rows) * grid.unit - 8)
+            .offset(x: CGFloat(placement.column) * grid.unit, y: CGFloat(placement.row) * grid.unit)
+            }
         }
 
     }
@@ -80,12 +84,8 @@ struct AnimatedDockStrip: View {
 
     var body: some View {
         let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: size)
-        Group {
-            if dock.edge.vertical {
-                ScrollView(.vertical, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 }) }
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) { DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 }) }
-            }
+        ScrollView([.horizontal, .vertical], showsIndicators: true) {
+            DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 })
         }
         .frame(width: size.width, height: size.height)
         .offset(x: !presentation.revealed && animates ? hidden.width : 0,
@@ -172,14 +172,15 @@ final class DockWindowManager {
             let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
             let available = dock.edge.vertical ? screen.visibleFrame.height : screen.visibleFrame.width
             func length(_ value: DockConfiguration) -> CGFloat {
-                let base = CGFloat(max(1, value.items.count)) * (value.iconSize + 12) + 32
-                return base + (value.edge.vertical ? 0 : CGFloat(value.items.filter { $0.kind == .widget }.count) * (value.iconSize * 1.6 + 16))
+                let dimensions = DockGrid(value).panelSize
+                return value.edge.vertical ? dimensions.height : dimensions.width
             }
             let total = siblings.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) } + CGFloat(max(0, siblings.count - 1)) * 8
             let preceding = siblings.prefix { $0.id != dock.id }.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) + 8 }
             let long = max(60, min(length(dock), available / CGFloat(siblings.count) - 12))
-            let hasWidgets = dock.items.contains { $0.kind == .widget }
-            let short = dock.edge.vertical && hasWidgets ? dock.iconSize * 2.6 + 52 : dock.iconSize + 36
+            let dimensions = DockGrid(dock).panelSize
+            let short = min(dock.edge.vertical ? screen.visibleFrame.width : screen.visibleFrame.height,
+                            dock.edge.vertical ? dimensions.width : dimensions.height)
             let rect = screen.visibleFrame
             let centered = (available - total) / 2 + preceding + dock.offset
             var frame: NSRect
