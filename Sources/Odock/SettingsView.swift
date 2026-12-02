@@ -372,12 +372,16 @@ struct ItemEditor: View {
                 Picker("Widget", selection: $item.target) {
                     ForEach(DockWidget.allCases) { widget in Text(widget.title).tag(widget.rawValue) }
                 }.onChange(of: item.target) { old, new in
+                    item.columnSpan = new == "spotify" ? 3 : 2
+                    item.rowSpan = ["spotify", "battery", "storage", "systemLoad"].contains(new) ? 2 : 1
                     if item.name.isEmpty || item.name == DockWidget(rawValue: old)?.title {
                         item.name = DockWidget(rawValue: new)?.title ?? "Widget"
                     }
                 }
-                Text("Live tiles update automatically and can be placed alongside your apps and shortcuts.")
+                Text("Live tiles update automatically. Spotify works with the Mac app and needs Automation permission. Spotify defaults to 3×2; status cards default to 2×2.")
                     .font(.caption).foregroundStyle(.secondary)
+                WidgetTile(item: item, size: 44, tileSize: CGSize(width: CGFloat(item.columnSpan ?? 2) * 56 - 8, height: CGFloat(item.rowSpan ?? 1) * 56 - 8))
+                    .frame(maxWidth: .infinity).padding(10).background(DockTheme.canvas, in: RoundedRectangle(cornerRadius: 14))
             } else if item.kind == .shortcut {
                 HStack {
                     Text("Keyboard shortcut")
