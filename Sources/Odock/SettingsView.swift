@@ -131,6 +131,22 @@ struct SettingsView: View {
                     Picker("Screen edge", selection: $store.docks[index].edge) {
                         ForEach(Edge.allCases) { edge in Label(edge.title, systemImage: edge.symbol).tag(edge) }
                     }.pickerStyle(.segmented)
+                    Toggle("Auto-arrange docks on this edge", isOn: Binding(
+                        get: { store.docks.contains { $0.edge == dock.edge && $0.autoArrange } },
+                        set: { value in
+                            for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].autoArrange = value }
+                        }))
+                    if store.docks.contains(where: { $0.edge == dock.edge && $0.autoArrange }) {
+                        HStack {
+                            Text("Minimum gap").font(.caption)
+                            Slider(value: Binding(get: { store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16 }, set: { value in
+                                for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].edgeGap = value }
+                            }), in: 0...120, step: 4)
+                            Text("\(Int(store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16)) px").font(.caption.monospacedDigit())
+                        }
+                        Text("Equal gaps between docks and at both ends of each display. Manual offsets are ignored; large docks scroll to fit.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     HStack {
                         Picker("Columns", selection: $store.docks[index].gridColumns) {
                             Text("Auto").tag(0)
@@ -150,6 +166,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { Text("Position offset"); Spacer(); Text("\(Int(dock.offset)) px").foregroundStyle(.secondary) }.font(.caption)
                             Slider(value: $store.docks[index].offset, in: -400...400, step: 10)
+                                .disabled(store.docks.contains { $0.edge == dock.edge && $0.autoArrange })
                         }
                     }
                     Divider()
