@@ -177,12 +177,15 @@ final class DockWindowManager {
             }
             let total = siblings.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) } + CGFloat(max(0, siblings.count - 1)) * 8
             let preceding = siblings.prefix { $0.id != dock.id }.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) + 8 }
-            let long = max(60, min(length(dock), available / CGFloat(siblings.count) - 12))
+            let automatic = siblings.first(where: \.autoArrange)
+            let slots = DockEdgeArrangement.distribute(lengths: siblings.map(length), available: available, minimumGap: automatic?.edgeGap ?? 16)
+            let slot = slots[siblings.firstIndex(where: { $0.id == dock.id }) ?? 0]
+            let long = automatic != nil ? slot.length : max(60, min(length(dock), available / CGFloat(siblings.count) - 12))
             let dimensions = DockGrid(dock).panelSize
             let short = min(dock.edge.vertical ? screen.visibleFrame.width : screen.visibleFrame.height,
                             dock.edge.vertical ? dimensions.width : dimensions.height)
             let rect = screen.visibleFrame
-            let centered = (available - total) / 2 + preceding + dock.offset
+            let centered = automatic != nil ? slot.origin : (available - total) / 2 + preceding + dock.offset
             var frame: NSRect
             switch dock.edge {
             case .left: frame = NSRect(x: rect.minX + 4, y: rect.minY + centered, width: short, height: long)
