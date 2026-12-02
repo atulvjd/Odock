@@ -1,9 +1,9 @@
 import SwiftUI
 
 enum DockWidget: String, CaseIterable, Identifiable {
-    case clock, calendar, uptime
+    case clock, calendar, uptime, spotify, battery, storage, systemLoad
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .systemLoad ? "System load" : self == .spotify ? "Spotify" : rawValue.capitalized }
 }
 
 struct WidgetTile: View {
@@ -12,6 +12,12 @@ struct WidgetTile: View {
     var tileSize: CGSize? = nil
 
     var body: some View {
+        let dimensions = tileSize ?? CGSize(width: size * 2.6 + 20, height: size + 4)
+        let kind = DockWidget(rawValue: item.target) ?? .clock
+        Group {
+        if kind == .spotify { SpotifyWidget(tileSize: dimensions) }
+        else if [.battery, .storage, .systemLoad].contains(kind) { StatusWidget(kind: kind, tileSize: dimensions) }
+        else {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(alignment: .leading, spacing: 3) {
                 switch DockWidget(rawValue: item.target) ?? .clock {
@@ -27,6 +33,7 @@ struct WidgetTile: View {
                             Text(context.date.formatted(.dateTime.month(.abbreviated).year())).foregroundStyle(.secondary)
                         }.font(.system(size: size * 0.2, weight: .medium))
                     }
+                case .spotify, .battery, .storage, .systemLoad: EmptyView()
                 case .uptime:
                     let minutes = Int(ProcessInfo.processInfo.systemUptime / 60)
                     Text("\(minutes / 60)h \(minutes % 60)m").font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
@@ -39,6 +46,8 @@ struct WidgetTile: View {
             .minimumScaleFactor(0.6)
             .clipped()
             .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+        }
+        }
         }
         .help(item.name)
         .accessibilityLabel(item.name)
