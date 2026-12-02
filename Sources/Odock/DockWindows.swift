@@ -26,7 +26,7 @@ struct DockStrip: View {
         .padding(6)
         .environment(\.colorScheme, .dark)
         .popover(item: $folder, arrowEdge: dock.edge == .top ? .top : .bottom) { item in
-            FolderBrowser(path: item.target)
+            FolderBrowser(path: item.target, iconSize: dock.iconSize)
         }
         .onChange(of: folder?.id) { _, value in folderChanged(value != nil) }
         .onDisappear { folderChanged(false) }
@@ -34,6 +34,7 @@ struct DockStrip: View {
 
     @ViewBuilder private var contents: some View {
         ForEach(dock.items) { item in
+            Group {
             if item.kind == .widget {
                 WidgetTile(item: item, size: dock.iconSize)
             } else {
@@ -51,6 +52,9 @@ struct DockStrip: View {
             .onHover { hovered = $0 ? item.id : nil }
             .animation(.easeOut(duration: 0.15), value: hovered)
             }
+            }
+            .background(HoverName(name: item.name))
+            .accessibilityLabel(item.name)
         }
 
     }
