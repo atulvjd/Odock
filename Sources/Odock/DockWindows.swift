@@ -9,7 +9,7 @@ final class DockPanel: NSPanel {
 
 struct DockStrip: View {
     let dock: DockConfiguration
-    let store: DockStore
+    @ObservedObject var store: DockStore
     let settings: () -> Void
     var folderChanged: (Bool) -> Void = { _ in }
     @ViewState private var folder: DockItem? = nil
@@ -23,6 +23,13 @@ struct DockStrip: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.23), lineWidth: 1))
         .padding(6)
+        .dropDestination(for: URL.self) { urls, _ in
+            store.insertDropped(urls, into: dock.id)
+            return !urls.isEmpty
+        }
+        .contextMenu {
+            Button(store.arranging ? "Finish arranging" : "Arrange dock") { store.arranging.toggle() }
+        }
         .environment(\.colorScheme, .dark)
         .popover(item: $folder, arrowEdge: dock.edge == .top ? .top : .bottom) { item in
             FolderBrowser(path: item.target, iconSize: dock.iconSize)
@@ -59,6 +66,24 @@ struct DockStrip: View {
             .background(HoverName(name: item.name))
             .accessibilityLabel(item.name)
             .frame(width: CGFloat(placement.columns) * grid.unit - 8, height: CGFloat(placement.rows) * grid.unit - 8)
+            .overlay {
+                if store.arranging {
+                    RoundedRectangle(cornerRadius: 10).fill(.purple.opacity(0.12))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.purple.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4])))
+                        .draggable(URL(string: "odock-item://move/\(item.id.uuidString)")!)
+                        .dropDestination(for: URL.self) { urls, _ in
+                            store.insertDropped(urls, into: dock.id, before: item.id)
+                            return !urls.isEmpty
+                        }
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if store.arranging && item.kind == .widget {
+                    WidgetResizeHandle(columns: item.columnSpan ?? 2, rows: item.rowSpan ?? 1, unit: grid.unit) { columns, rows in
+                        store.resizeWidget(item.id, dockID: dock.id, columns: columns, rows: rows)
+                    }
+                }
+            }
             .offset(x: CGFloat(placement.column) * grid.unit, y: CGFloat(placement.row) * grid.unit)
             }
         }
@@ -235,7 +260,7 @@ final class DockWindowManager {
                   let frame = frames[instance],
                   let screenFrame = screenFrames[instance], let presentation = presentations[instance] else { continue }
             var timing = hoverTiming[instance] ?? DockHoverTiming()
-            let hovered = DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
+            let hovered = store.arranging || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
                 edge: dock.edge, revealed: timing.visible, suspended: false,
                 mouseButtonDown: NSEvent.pressedMouseButtons != 0)
             let show = timing.update(hovered: hovered || (presentation.folderOpen && timing.visible), suspended: manuallyHidden.contains(dock.id), now: now,
