@@ -26,10 +26,14 @@ struct DockGrid {
         var occupied: Set<Int> = []
         var result: [Placement] = []
         var lastRow = 1
+        var categoryStart = 0
         for item in dock.items {
-            let width = min(columns, max(1, item.columnSpan ?? (item.kind == .widget ? 2 : 1)))
+            let width = item.kind == .separator && dock.edge.vertical ? columns : min(columns, max(1, item.columnSpan ?? (item.kind == .widget ? 2 : 1)))
             let height = min(4, max(1, item.rowSpan ?? 1))
-            var index = 0
+            var index = categoryStart
+            if item.kind == .separator && !result.isEmpty {
+                index = dock.edge.vertical ? lastRow * columns : (occupied.max() ?? -1) + 1
+            }
             while true {
                 let row = index / columns
                 let column = index % columns
@@ -38,6 +42,7 @@ struct DockGrid {
                     occupied.formUnion(cells)
                     result.append(Placement(id: item.id, row: row, column: column, columns: width, rows: height))
                     lastRow = max(lastRow, row + height)
+                    if item.kind == .separator { categoryStart = dock.edge.vertical ? (row + height) * columns : index + width }
                     break
                 }
                 index += 1
