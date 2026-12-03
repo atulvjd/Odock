@@ -5,6 +5,10 @@ struct ModelChecks {
     @MainActor static func main() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("odock-check-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
+        precondition(UpdateChecker.isNewer("v1.11.0", than: "1.9.0"))
+        precondition(!UpdateChecker.isNewer("v1.9.0", than: "1.10.0"))
+        precondition(!UpdateChecker.isNewer("v1.11.0", than: "1.11.0"))
+        precondition(!UpdateChecker.isNewer("v2.0.0-beta", than: "1.11.0"))
         let file = directory.appendingPathComponent("configuration.json")
         let productivityURL = directory.appendingPathComponent("productivity")
         let productivity = ProductivityStore(directory: productivityURL)
