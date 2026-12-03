@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var manager: DockWindowManager!
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
+    private var updatesWindow: NSWindow?
     private var reloadWork: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -35,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Odock Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Add Dock", action: #selector(addDock), keyEquivalent: "n").target = self
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(showUpdates), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Next Profile (⌃⌥⌘P)", action: #selector(nextProfile), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Toggle Presentation Mode (⌃⌥⌘H)", action: #selector(togglePresentation), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -48,6 +50,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func addDock() { store.addDock(); showSettings() }
+    @objc func showUpdates() {
+        if updatesWindow == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 490, height: 330), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.title = "Odock Updates"
+            window.contentView = NSHostingView(rootView: UpdatesPanel())
+            window.isReleasedWhenClosed = false
+            window.center()
+            updatesWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        updatesWindow?.makeKeyAndOrderFront(nil)
+        UpdateChecker.shared.check()
+    }
     @objc func nextProfile() { store.cycleProfile() }
     @objc func togglePresentation() { store.presentationMode.toggle() }
 
