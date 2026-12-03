@@ -41,6 +41,8 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 - Under **Reveal & Animation**, choose Slide, Slide & fade, or Instant. Set reveal delay (0–1.5 seconds), animation duration (0.1–1.2 seconds), and hide delay (0–1 second) separately for each dock. Existing docks start with a 0.2-second reveal delay, a 0.3-second slide, and a 0.15-second hide delay. System Reduce Motion disables sliding.
 - Assign **Option + Command + 1–9** to pause or resume a dock's hover activation. A hotkey never pins a dock open. Choose distinct hotkeys for each dock.
 - Enable or disable individual docks. Settings save automatically to `~/Library/Application Support/Odock/configuration.json`.
+- Running application items show an accent-colored dot. Click to activate an open app; right-click for Show windows, Bring to front, Hide/Show, and normal Quit. Window listing and raising require Accessibility access and depend on the app exposing its windows.
+- Under **Appearance**, choose Frosted glass, Liquid Glass, Midnight, or Solid; set an accent color, background opacity, corner radius, and hover magnification. Indicators can be disabled per dock. Native Liquid Glass requires macOS 26 or newer; older systems fall back to translucent material. Appearance settings are saved with each dock/profile.
 
 Keyboard shortcut items send their recorded keys to the focused application. On first use, macOS requests **System Settings → Privacy & Security → Accessibility → Odock**. Application, file, and website actions do not need that permission. Position, display, and keyboard mappings depend on your Mac; shortcut labels use the keyboard layout active when recorded.
 
