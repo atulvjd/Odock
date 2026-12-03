@@ -43,6 +43,7 @@ extension DockStore {
         saveProfiles()
         activeProfileID = id
         arranging = false
+        draggingItemID = nil
         docks = next.docks
         selectedID = docks.first?.id
     }
