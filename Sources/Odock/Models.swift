@@ -89,6 +89,12 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var autoArrange = false
     var edgeGap: Double = 16
     var itemGap: Double = 8
+    var dockStyle = "glass"
+    var accentName = "violet"
+    var backgroundOpacity: Double = 1
+    var cornerRadius: Double = 20
+    var magnification: Double = 1.12
+    var showRunningIndicators = true
     var animationStyle: DockAnimationStyle = .slide
     var revealDelay: Double = 0.2
     var animationDuration: Double = 0.3
@@ -98,7 +104,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
-        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap
+        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap, dockStyle, accentName, backgroundOpacity, cornerRadius, magnification, showRunningIndicators
     }
 
     init(from decoder: Decoder) throws {
@@ -114,6 +120,12 @@ extension DockConfiguration {
         items = try values.decodeIfPresent([DockItem].self, forKey: .items) ?? []
         gridColumns = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridColumns) ?? 0))
         gridRows = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridRows) ?? 0))
+        dockStyle = try values.decodeIfPresent(String.self, forKey: .dockStyle) ?? "glass"
+        accentName = try values.decodeIfPresent(String.self, forKey: .accentName) ?? "violet"
+        backgroundOpacity = min(1, max(0.1, try values.decodeIfPresent(Double.self, forKey: .backgroundOpacity) ?? 1))
+        cornerRadius = min(40, max(0, try values.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 20))
+        magnification = min(1.5, max(1, try values.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.12))
+        showRunningIndicators = try values.decodeIfPresent(Bool.self, forKey: .showRunningIndicators) ?? true
         itemGap = min(32, max(0, try values.decodeIfPresent(Double.self, forKey: .itemGap) ?? 8))
         autoArrange = try values.decodeIfPresent(Bool.self, forKey: .autoArrange) ?? false
         edgeGap = min(120, max(0, try values.decodeIfPresent(Double.self, forKey: .edgeGap) ?? 16))
