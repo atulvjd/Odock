@@ -11,13 +11,15 @@ struct DockGrid {
     let columns: Int
     let rows: Int
     let visibleRows: Int
+    let gap: CGFloat
     let unit: CGFloat
     let placements: [Placement]
-    var contentSize: CGSize { CGSize(width: CGFloat(columns) * unit - 8, height: CGFloat(rows) * unit - 8) }
-    var panelSize: CGSize { CGSize(width: CGFloat(columns) * unit + 24, height: CGFloat(visibleRows) * unit + 24) }
+    var contentSize: CGSize { CGSize(width: CGFloat(columns) * unit - gap, height: CGFloat(rows) * unit - gap) }
+    var panelSize: CGSize { CGSize(width: CGFloat(columns) * unit - gap + 32, height: CGFloat(visibleRows) * unit - gap + 32) }
 
     init(_ dock: DockConfiguration) {
-        unit = dock.iconSize + 12
+        gap = dock.itemGap
+        unit = dock.iconSize + 4 + dock.itemGap
         let autoColumns = dock.edge.vertical ? (dock.items.contains { $0.kind == .widget } ? 2 : 1) : min(12, max(1, dock.items.reduce(0) { $0 + ($1.columnSpan ?? ($1.kind == .widget ? 2 : 1)) }))
         columns = max(1, dock.gridColumns == 0 ? autoColumns : dock.gridColumns)
         let columnCount = columns
