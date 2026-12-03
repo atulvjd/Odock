@@ -56,17 +56,20 @@ struct DockStrip: View {
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             Group {
             if item.kind == .separator {
+                Button { store.toggleCategory(item.id, dockID: dock.id) } label: {
                 if dock.edge.vertical {
                     VStack(spacing: 5) {
                         Rectangle().fill(.white.opacity(0.25)).frame(height: 1)
-                        Text(item.name).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                        Label(item.name, systemImage: item.categoryCollapsed == true ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
                     }.padding(4)
                 } else {
                     HStack(spacing: 5) {
                         Rectangle().fill(.white.opacity(0.25)).frame(width: 1)
-                        Text(item.name).font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary).lineLimit(2)
+                        Label(item.name, systemImage: item.categoryCollapsed == true ? "chevron.right" : "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary).lineLimit(2)
                     }.padding(4)
                 }
+                }.buttonStyle(.plain)
+                .help(item.categoryCollapsed == true ? "Expand category" : "Collapse category")
             } else if item.kind == .widget {
                 WidgetTile(item: item, size: dock.iconSize, tileSize: CGSize(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap), opened: folderChanged)
             } else if item.kind == .systemControl {
