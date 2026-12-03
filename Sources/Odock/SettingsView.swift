@@ -426,6 +426,7 @@ struct ItemEditor: View {
                 TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
             }
             if item.kind == .separator {
+                Toggle("Category collapsed", isOn: Binding(get: { item.categoryCollapsed ?? false }, set: { item.categoryCollapsed = $0 }))
                 Text("A labeled divider for grouping dock items. Drag it in Arrange mode to place it between categories.").font(.caption).foregroundStyle(.secondary)
             } else if item.kind == .systemControl {
                 Picker("Control", selection: $item.target) {
@@ -453,6 +454,7 @@ struct ItemEditor: View {
                         item.name = DockWidget(rawValue: new)?.title ?? "Widget"
                     }
                 }
+                WidgetOptionsEditor(item: $item)
                 Text("Live tiles update automatically. Spotify works with the Mac app and needs Automation permission. Spotify defaults to 3×2; status cards default to 2×2.")
                     .font(.caption).foregroundStyle(.secondary)
                 WidgetTile(item: item, size: 44, tileSize: CGSize(width: CGFloat(item.columnSpan ?? 2) * 56 - 8, height: CGFloat(item.rowSpan ?? 1) * 56 - 8))
@@ -534,5 +536,51 @@ struct KeyRecorder: NSViewRepresentable {
         }
         override func keyDown(with event: NSEvent) { received?(event) }
         override func performKeyEquivalent(with event: NSEvent) -> Bool { received?(event); return true }
+    }
+}
+
+struct WidgetOptionsEditor: View {
+    @Binding var item: DockItem
+    var body: some View {
+        switch item.target {
+        case "focusTimer":
+            Stepper("Focus duration: \(item.focusMinutes ?? 25) minutes", value: Binding(get: { item.focusMinutes ?? 25 }, set: { item.focusMinutes = $0 }), in: 1...180)
+            Text("Each timer has its own session. Changing the duration resets that timer.").font(.caption).foregroundStyle(.secondary)
+        case "worldClock":
+            ForEach(0..<3, id: \.self) { index in
+                Picker("City \(index + 1)", selection: Binding(get: { zones[index] }, set: { value in
+                    var updated = zones
+                    updated[index] = value
+                    item.clockZones = updated
+                })) {
+                    ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { zone in
+                        Text(zone.replacingOccurrences(of: "_", with: " ")).tag(zone)
+                    }
+                }.pickerStyle(.menu)
+            }
+            Toggle("24-hour clock", isOn: Binding(get: { item.clock24Hour ?? true }, set: { item.clock24Hour = $0 }))
+        case "monthCalendar":
+            Picker("Week starts on", selection: Binding(get: { item.calendarFirstWeekday ?? 0 }, set: { item.calendarFirstWeekday = $0 == 0 ? nil : $0 })) {
+                Text("System default").tag(0)
+                Text("Sunday").tag(1)
+                Text("Monday").tag(2)
+                Text("Saturday").tag(7)
+            }
+            Toggle("Highlight today", isOn: Binding(get: { item.calendarHighlightToday ?? true }, set: { item.calendarHighlightToday = $0 }))
+        case "memory":
+            Picker("Refresh interval", selection: Binding(get: { item.refreshSeconds ?? 2 }, set: { item.refreshSeconds = $0 })) {
+                ForEach([1.0, 2, 5, 10, 30], id: \.self) { seconds in
+                    Text("Every \(Int(seconds)) seconds").tag(seconds)
+                }
+            }
+        default: EmptyView()
+        }
+    }
+    private var zones: [String] {
+        let defaults = ["Europe/London", "America/New_York", "Asia/Tokyo"]
+        return (0..<3).map { index in
+            guard let saved = item.clockZones, saved.indices.contains(index) else { return defaults[index] }
+            return saved[index]
+        }
     }
 }
