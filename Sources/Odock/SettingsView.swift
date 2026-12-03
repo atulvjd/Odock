@@ -210,6 +210,7 @@ struct SettingsView: View {
                     }
                 }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
 
+                appearanceControls(index)
                 motionControls(index)
 
                 VStack(alignment: .leading, spacing: 14) {
@@ -255,6 +256,41 @@ struct SettingsView: View {
                 }
             }.padding(28)
         }.background(LinearGradient(colors: [DockTheme.canvas, Color(red: 0.07, green: 0.065, blue: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
+
+    private func appearanceControls(_ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            sectionTitle("APPEARANCE", subtitle: "Make this dock feel at home on your desktop.")
+            Picker("Theme", selection: $store.docks[index].dockStyle) {
+                Text("Frosted glass").tag("glass")
+                Text("Liquid Glass").tag("liquidGlass")
+                Text("Midnight").tag("midnight")
+                Text("Solid").tag("solid")
+            }
+            Picker("Accent color", selection: $store.docks[index].accentName) {
+                ForEach(["violet", "blue", "cyan", "green", "orange", "pink", "white"], id: \.self) { name in
+                    Text(name.capitalized).tag(name)
+                }
+            }
+            HStack {
+                Text("Background opacity").font(.caption)
+                Slider(value: $store.docks[index].backgroundOpacity, in: 0.1...1, step: 0.05)
+                Text("\(Int(store.docks[index].backgroundOpacity * 100))%").font(.caption.monospacedDigit())
+            }
+            HStack {
+                Text("Corner radius").font(.caption)
+                Slider(value: $store.docks[index].cornerRadius, in: 0...40, step: 2)
+                Text("\(Int(store.docks[index].cornerRadius)) px").font(.caption.monospacedDigit())
+            }
+            HStack {
+                Text("Hover magnification").font(.caption)
+                Slider(value: $store.docks[index].magnification, in: 1...1.5, step: 0.05)
+                Text(store.docks[index].magnification.formatted(.number.precision(.fractionLength(2))) + "×").font(.caption.monospacedDigit())
+            }
+            Toggle("Show running-app indicators", isOn: $store.docks[index].showRunningIndicators)
+            Text("Right-click a running app for its windows, Hide, and Quit. Liquid Glass uses the native effect on macOS 26+ and frosted glass on older versions. Opacity changes the background, not your icons.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func motionControls(_ index: Int) -> some View {
