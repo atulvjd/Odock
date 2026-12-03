@@ -6,6 +6,27 @@ struct ModelChecks {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("odock-check-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("configuration.json")
+        let productivityURL = directory.appendingPathComponent("productivity")
+        let productivity = ProductivityStore(directory: productivityURL)
+        let noteID = productivity.addNote()
+        productivity.updateNote(noteID, text: "A thought\nSecond line")
+        let restoredNotes = ProductivityStore(directory: productivityURL)
+        precondition(restoredNotes.notes.first?.text == "A thought\nSecond line")
+        precondition(restoredNotes.notes.first?.title == "A thought")
+        precondition(!productivity.monitoring)
+        for index in 0..<60 { productivity.record("Clip \(index)") }
+        precondition(productivity.history.count == 50)
+        productivity.record("Clip 20")
+        precondition(productivity.history.count == 50 && productivity.history.first?.text == "Clip 20")
+        productivity.record("   ")
+        productivity.record(String(repeating: "x", count: 100001))
+        precondition(productivity.history.count == 50)
+        precondition(ProductivityStore(directory: productivityURL).history.isEmpty, "Clipboard history must not persist")
+        productivity.clearHistory()
+        precondition(productivity.history.isEmpty)
+        productivity.deleteNote(noteID)
+        precondition(ProductivityStore(directory: productivityURL).notes.isEmpty)
+
         let editing = DockStore(location: directory.appendingPathComponent("editing.json"))
         let editID = editing.docks[0].id
         editing.docks[0].items = []
@@ -21,17 +42,37 @@ struct ModelChecks {
         let widgetID = editing.docks[0].items.last!.id
         editing.resizeWidget(widgetID, dockID: editID, columns: 9, rows: 0)
         precondition(editing.docks[0].items.last!.columnSpan == 4 && editing.docks[0].items.last!.rowSpan == 1)
+        let profileURL = directory.appendingPathComponent("profile-test/configuration.json")
+        let profileStore = DockStore(location: profileURL)
+        precondition(profileStore.profiles.count == 3)
+        let personal = profileStore.activeProfileID!
+        let work = profileStore.profiles[1].id
+        profileStore.docks[0].name = "Personal layout"
+        profileStore.switchProfile(work)
+        profileStore.docks[0].name = "Work layout"
+        profileStore.hideFullscreen = true
+        profileStore.switchProfile(personal)
+        precondition(profileStore.docks[0].name == "Personal layout")
+        profileStore.switchProfile(work)
+        precondition(profileStore.docks[0].name == "Work layout")
+        let restoredProfiles = DockStore(location: profileURL)
+        precondition(restoredProfiles.activeProfileID == work && restoredProfiles.hideFullscreen)
+        precondition(restoredProfiles.docks[0].name == "Work layout")
         let store = DockStore(location: file)
         for lengths: [CGFloat] in [[100, 150, 200], [2000, 1800, 1400], [100]] {
             let slots = DockEdgeArrangement.distribute(lengths: lengths, available: 1000, minimumGap: 24)
             let gap = slots[0].origin
             precondition(abs(1000 - slots.last!.origin - slots.last!.length - gap) < 0.001)
             for i in 1..<slots.count {
-                precondition(abs(slots[i].origin - slots[i-1].origin - slots[i-1].length - gap) < 0.001)
+                precondition(abs(slots[i].origin - slots[i-1].origin - slots[i-1].length - 24) < 0.001)
                 precondition(slots[i].origin >= slots[i-1].origin + slots[i-1].length)
             }
-            precondition(gap >= 24)
+            precondition(gap >= 0)
         }
+        let narrowGap = DockEdgeArrangement.distribute(lengths: [100, 100, 100], available: 1000, minimumGap: 8)
+        let wideGap = DockEdgeArrangement.distribute(lengths: [100, 100, 100], available: 1000, minimumGap: 80)
+        precondition(abs(narrowGap[1].origin - narrowGap[0].origin - narrowGap[0].length - 8) < 0.001)
+        precondition(abs(wideGap[1].origin - wideGap[0].origin - wideGap[0].length - 80) < 0.001)
         precondition(DockEdgeArrangement.distribute(lengths: [], available: 1000, minimumGap: 24).isEmpty)
 
         var gridDock = DockConfiguration(name: "Grid", edge: .right)
@@ -43,6 +84,9 @@ struct ModelChecks {
             DockItem(name: "App", kind: .application, target: "/Applications/Safari.app"),
             DockItem(name: "Another", kind: .application, target: "/Applications/Safari.app")
         ]
+        let defaultUnit = DockGrid(gridDock).unit
+        gridDock.itemGap = 24
+        precondition(DockGrid(gridDock).unit == defaultUnit + 16)
         let grid = DockGrid(gridDock)
         precondition(grid.columns == 3 && grid.visibleRows == 2)
         var occupied: Set<Int> = []
