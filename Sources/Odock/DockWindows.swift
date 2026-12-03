@@ -22,8 +22,7 @@ struct DockStrip: View {
         ZStack(alignment: .topLeading) { contents }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
         .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.23), lineWidth: 1))
+        .background(DockSurface(dock: dock))
         .padding(6)
         .dropDestination(for: URL.self) { urls, _ in
             store.insertDropped(urls, into: dock.id)
@@ -60,13 +59,15 @@ struct DockStrip: View {
                 WidgetTile(item: item, size: dock.iconSize, tileSize: CGSize(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap), opened: folderChanged)
             } else if item.kind == .systemControl {
                 SystemControlTile(item: item, size: dock.iconSize, opened: folderChanged)
+            } else if item.kind == .application {
+                ApplicationDockItem(item: item, dock: dock, store: store, opened: folderChanged)
             } else {
             Button {
                 if item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)) { folder = item }
                 else { store.run(item) }
             } label: {
                 ItemIcon(item: item, size: dock.iconSize)
-                    .scaleEffect(hovered == item.id ? 1.12 : 1)
+                    .scaleEffect(hovered == item.id ? dock.magnification : 1)
                     .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
                     .background(hovered == item.id ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12))
             }
