@@ -27,7 +27,7 @@ struct ModelChecks {
         productivity.deleteNote(noteID)
         precondition(ProductivityStore(directory: productivityURL).notes.isEmpty)
 
-        let editing = DockStore(location: directory.appendingPathComponent("editing.json"))
+        let editing = DockStore(location: directory.appendingPathComponent("editing/configuration.json"))
         let editID = editing.docks[0].id
         editing.docks[0].items = []
         let website = URL(string: "https://example.com")!
@@ -42,6 +42,22 @@ struct ModelChecks {
         let widgetID = editing.docks[0].items.last!.id
         editing.resizeWidget(widgetID, dockID: editID, columns: 9, rows: 0)
         precondition(editing.docks[0].items.last!.columnSpan == 4 && editing.docks[0].items.last!.rowSpan == 1)
+        let widgetBeforeMove = editing.docks[0].items.last!
+        editing.addDock()
+        let targetDockID = editing.docks[1].id
+        let anchor = DockItem(name: "Anchor", kind: .website, target: "https://example.org")
+        editing.docks[1].items = [anchor]
+        editing.insertDropped([URL(string: "odock-item://move/\(widgetID)")!], into: targetDockID, before: anchor.id)
+        precondition(!editing.docks[0].items.contains { $0.id == widgetID })
+        precondition(editing.docks[1].items[0] == widgetBeforeMove, "Cross-dock moves must preserve the original item and span")
+        precondition(editing.docks[1].items[1].id == anchor.id)
+        let afterMove = editing.docks
+        editing.insertDropped([URL(string: "odock-item://move/\(UUID())")!], into: targetDockID)
+        precondition(editing.docks == afterMove, "Unknown internal drags must not create items or remove data")
+        editing.insertDropped([URL(string: "odock-item://move/\(widgetID)")!], into: editID)
+        precondition(editing.docks[0].items.last == widgetBeforeMove)
+        precondition(!editing.docks[1].items.contains { $0.id == widgetID })
+        precondition(DockStore(location: directory.appendingPathComponent("editing/configuration.json")).docks == editing.docks)
         let profileURL = directory.appendingPathComponent("profile-test/configuration.json")
         let profileStore = DockStore(location: profileURL)
         precondition(profileStore.profiles.count == 3)
