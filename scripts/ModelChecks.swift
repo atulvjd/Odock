@@ -124,6 +124,23 @@ struct ModelChecks {
         gridDock.gridColumns = 1
         precondition(DockGrid(gridDock).placements.allSatisfy { $0.columns == 1 }, "Oversized widget spans must fit a narrow grid")
 
+        gridDock.gridColumns = 3
+        gridDock.items = [DockItem(name: "Before", kind: .widget, target: "clock", columnSpan: 2, rowSpan: 2),
+                          DockItem(name: "Work", kind: .separator, target: ""),
+                          DockItem(name: "After", kind: .widget, target: "worldClock")]
+        let categories = DockGrid(gridDock)
+        precondition(categories.placements[1].columns == 3, "Vertical separators must span the dock")
+        precondition(categories.placements[1].row >= 2, "Dividers must follow the preceding category")
+        precondition(categories.placements[2].row > categories.placements[1].row, "Items must stay after their category divider")
+        let restoredCategories = try JSONDecoder().decode(DockConfiguration.self, from: JSONEncoder().encode(gridDock))
+        precondition(restoredCategories == gridDock)
+        gridDock.edge = .bottom
+        gridDock.gridColumns = 8
+        gridDock.items[0].rowSpan = 1
+        let horizontalCategories = DockGrid(gridDock)
+        precondition(horizontalCategories.placements[1].row == 0, "Horizontal dividers must remain inline when space is available")
+        precondition(horizontalCategories.placements[2].column > horizontalCategories.placements[1].column, "Horizontal categories must retain their item order")
+
         for control in SystemControlKind.allCases {
             precondition(control.settingsURL.scheme == "x-apple.systempreferences")
             precondition(!control.title.isEmpty && !control.symbol.isEmpty)
