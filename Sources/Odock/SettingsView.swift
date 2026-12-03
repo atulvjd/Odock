@@ -19,6 +19,15 @@ struct SettingsView: View {
                         Text("Your shortcuts, within reach.").font(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(20)
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker("Profile", selection: Binding(get: { store.activeProfileID ?? UUID() }, set: { store.switchProfile($0) })) {
+                        ForEach(store.profiles) { profile in Text(profile.name).tag(profile.id) }
+                    }
+                    Text("⌃⌥⌘P · Next profile").font(.caption2).foregroundStyle(.secondary)
+                    Toggle("Hide in fullscreen apps", isOn: $store.hideFullscreen)
+                    Toggle("Presentation mode", isOn: $store.presentationMode)
+                    Text("⌃⌥⌘H · Hide all docks for screen sharing. Turn off to restore.").font(.caption2).foregroundStyle(.secondary)
+                }.font(.caption).padding(.horizontal, 16).padding(.bottom, 16)
                 HStack {
                     Text("YOUR DOCKS").font(.system(size: 10, weight: .semibold)).tracking(1.4).foregroundStyle(.secondary)
                     Spacer()
@@ -41,7 +50,7 @@ struct SettingsView: View {
                     Label("New dock", systemImage: "plus").frame(maxWidth: .infinity)
                 }.controlSize(.large).padding(16)
                 Divider()
-                Toggle("Arrange dock items", isOn: $store.arranging).toggleStyle(.switch).font(.caption).padding(16)
+                Toggle("Arrange selected dock", isOn: $store.arranging).toggleStyle(.switch).font(.caption).padding(16)
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
                         .toggleStyle(.switch).font(.caption)
@@ -73,6 +82,7 @@ struct SettingsView: View {
             store.insertDropped(urls, into: id)
             return !urls.isEmpty
         }
+        .onDisappear { store.arranging = false }
         .tint(DockTheme.accent)
         .preferredColorScheme(.dark)
         .frame(minWidth: 900, minHeight: 680)
@@ -144,13 +154,13 @@ struct SettingsView: View {
                         }))
                     if store.docks.contains(where: { $0.edge == dock.edge && $0.autoArrange }) {
                         HStack {
-                            Text("Minimum gap").font(.caption)
+                            Text("Dock gap").font(.caption)
                             Slider(value: Binding(get: { store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16 }, set: { value in
                                 for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].edgeGap = value }
                             }), in: 0...120, step: 4)
                             Text("\(Int(store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16)) px").font(.caption.monospacedDigit())
                         }
-                        Text("Equal gaps between docks and at both ends of each display. Manual offsets are ignored; large docks scroll to fit.")
+                        Text("Uses this exact gap between docks and centers the group. Manual offsets are ignored; large docks scroll to fit.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     HStack {
@@ -162,6 +172,11 @@ struct SettingsView: View {
                             Text("Auto").tag(0)
                             ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
                         }
+                    }
+                    HStack {
+                        Text("Item gap").font(.caption)
+                        Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
+                        Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
                     }
                     Text("Grid cells follow icon size. Extra rows scroll when items exceed the selected grid.").font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 20) {
@@ -379,7 +394,7 @@ struct ItemEditor: View {
                     ForEach(DockWidget.allCases) { widget in Text(widget.title).tag(widget.rawValue) }
                 }.onChange(of: item.target) { old, new in
                     item.columnSpan = new == "spotify" ? 3 : 2
-                    item.rowSpan = ["spotify", "battery", "storage", "systemLoad"].contains(new) ? 2 : 1
+                    item.rowSpan = ["spotify", "battery", "storage", "systemLoad", "notes", "clipboard"].contains(new) ? 2 : 1
                     if item.name.isEmpty || item.name == DockWidget(rawValue: old)?.title {
                         item.name = DockWidget(rawValue: new)?.title ?? "Widget"
                     }
