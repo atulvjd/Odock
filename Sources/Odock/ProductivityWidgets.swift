@@ -1,0 +1,129 @@
+import SwiftUI
+
+struct ProductivityWidget: View {
+    let kind: DockWidget
+    let tileSize: CGSize
+    var opened: (Bool) -> Void
+    @ObservedObject private var store = ProductivityStore.shared
+    @ViewState private var showing = false
+    private var notes: Bool { kind == .notes }
+    var body: some View {
+        Button { showing.toggle() } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                Label(notes ? "QUICK NOTES" : "CLIPBOARD", systemImage: notes ? "note.text" : "doc.on.clipboard")
+                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(notes ? .yellow : .cyan)
+                Text(notes ? "\(store.notes.count) notes" : "\(store.history.count) clips")
+                    .font(.system(size: tileSize.height > 80 ? 20 : 13, weight: .semibold, design: .rounded))
+                if tileSize.height > 80 {
+                    Text(notes ? store.notes.first?.title ?? "Capture a thought" : store.monitoring ? "Recording text copies" : "History paused")
+                        .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }.padding(10).frame(width: tileSize.width, height: tileSize.height, alignment: .leading)
+            .background((notes ? Color.yellow : Color.cyan).opacity(0.1), in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.08)))
+        }.buttonStyle(.plain)
+        .popover(isPresented: $showing) {
+            if notes { NotesPanel() } else { ClipboardPanel() }
+        }
+        .onChange(of: showing) { _, value in opened(value) }
+        .onDisappear { opened(false) }
+    }
+}
+
+struct NotesPanel: View {
+    @ObservedObject private var store = ProductivityStore.shared
+    @ViewState private var selection: UUID?
+    @ViewState private var search = ""
+    @ViewState private var copied = false
+    @ViewState private var deleting = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Quick Notes", systemImage: "note.text").font(.headline)
+                Spacer()
+                Button { selection = store.addNote() } label: { Label("New", systemImage: "plus") }
+            }
+            if let id = selection, let note = store.notes.first(where: { $0.id == id }) {
+                HStack {
+                    Button("All notes") { selection = nil }
+                    Spacer()
+                    Button(copied ? "Copied" : "Copy") { copied = store.copy(note.text) }
+                    Button(role: .destructive) { deleting = true } label: { Image(systemName: "trash") }
+                }
+                TextEditor(text: Binding(get: { store.notes.first { $0.id == id }?.text ?? "" }, set: {
+                    store.updateNote(id, text: $0); copied = false
+                })).font(.body).frame(height: 290).scrollContentBackground(.hidden)
+                    .padding(8).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+                Text("Saves automatically on this Mac").font(.caption).foregroundStyle(.secondary)
+            } else {
+                TextField("Search notes", text: $search).textFieldStyle(.roundedBorder)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(store.notes.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) }) { note in
+                            Button { selection = note.id; copied = false } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(note.title).font(.callout.weight(.medium)).lineLimit(1)
+                                    Text(note.modified.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
+                                }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                                    .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
+                            }.buttonStyle(.plain)
+                        }
+                        if store.notes.isEmpty { Text("Click New to capture your first note.").foregroundStyle(.secondary).padding() }
+                    }
+                }.frame(height: 300)
+            }
+            if let error = store.error { Text(error).font(.caption).foregroundStyle(.orange) }
+        }.padding(18).frame(width: 390).background(DockTheme.panel).preferredColorScheme(.dark)
+        .confirmationDialog("Delete this note?", isPresented: $deleting) {
+            Button("Delete note", role: .destructive) {
+                if let selection { store.deleteNote(selection) }
+                selection = nil
+            }
+        }
+    }
+}
+
+struct ClipboardPanel: View {
+    @ObservedObject private var store = ProductivityStore.shared
+    @ViewState private var search = ""
+    @ViewState private var copiedID: UUID?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Clipboard History", systemImage: "doc.on.clipboard").font(.headline)
+                Spacer()
+                Toggle("Capture", isOn: Binding(get: { store.monitoring }, set: { store.setMonitoring($0) })).toggleStyle(.switch).labelsHidden().help("Pause or enable clipboard history")
+            }
+            Text("Opt-in text history, held in memory only. Up to 50 clips. Marked confidential/transient copies are skipped; unmarked sensitive text may still be captured.")
+                .font(.caption).foregroundStyle(.secondary)
+            TextField("Search copied text", text: $search).textFieldStyle(.roundedBorder)
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(store.history.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) }) { entry in
+                        HStack(alignment: .top) {
+                            Button {
+                                if store.copy(entry.text) { copiedID = entry.id }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(entry.text).lineLimit(3).font(.callout)
+                                    Text(copiedID == entry.id ? "Copied · Paste with ⌘V" : entry.date.formatted(date: .omitted, time: .shortened))
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            }.buttonStyle(.plain)
+                            Button { store.removeEntry(entry.id) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Remove clip")
+                        }.padding(10).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    if store.history.isEmpty {
+                        Text(store.monitoring ? "Copy some text to start your history." : "Enable Capture to collect future text copies.")
+                            .foregroundStyle(.secondary).padding()
+                    }
+                }
+            }.frame(height: 280)
+            HStack {
+                Text(store.monitoring ? "Capturing" : "Paused").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Clear history", role: .destructive) { store.clearHistory() }.disabled(store.history.isEmpty)
+            }
+        }.padding(18).frame(width: 400).background(DockTheme.panel).preferredColorScheme(.dark)
+    }
+}
