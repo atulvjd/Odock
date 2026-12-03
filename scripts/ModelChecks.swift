@@ -141,6 +141,55 @@ struct ModelChecks {
         precondition(horizontalCategories.placements[1].row == 0, "Horizontal dividers must remain inline when space is available")
         precondition(horizontalCategories.placements[2].column > horizontalCategories.placements[1].column, "Horizontal categories must retain their item order")
 
+        let followingDivider = DockItem(name: "Media", kind: .separator, target: "")
+        let followingItem = DockItem(name: "Music", kind: .widget, target: "spotify")
+        gridDock.items += [followingDivider, followingItem]
+        gridDock.items[1].categoryCollapsed = true
+        let collapsedGrid = DockGrid(gridDock)
+        precondition(!collapsedGrid.placements.contains { $0.id == gridDock.items[2].id }, "Collapsed categories must hide their contents")
+        precondition(collapsedGrid.placements.contains { $0.id == followingItem.id }, "Collapsing must stop at the next category")
+        precondition(gridDock.items.count == 5, "Collapsing must preserve saved items")
+        gridDock.gridColumns = 0
+        let collapsedColumns = DockGrid(gridDock).columns
+        gridDock.items[1].categoryCollapsed = false
+        precondition(DockGrid(gridDock).columns > collapsedColumns, "Automatic dock sizing must exclude collapsed items")
+        gridDock.items[2].focusMinutes = 45
+        gridDock.items[2].clockZones = ["Asia/Kolkata", "America/Los_Angeles", "Europe/Paris"]
+        gridDock.items[2].clock24Hour = false
+        gridDock.items[2].calendarFirstWeekday = 2
+        gridDock.items[2].calendarHighlightToday = false
+        gridDock.items[2].refreshSeconds = 10
+        let configuredDock = try JSONDecoder().decode(DockConfiguration.self, from: JSONEncoder().encode(gridDock))
+        precondition(configuredDock == gridDock, "Per-widget options must round-trip without loss")
+        editing.docks[0].items = gridDock.items
+        editing.toggleCategory(gridDock.items[1].id, dockID: editID)
+        let reloadedEditing = DockStore(location: editing.location)
+        precondition(reloadedEditing.docks[0].items[1].categoryCollapsed == true, "Category state must survive restarting the app")
+        editing.toggleCategory(gridDock.items[1].id, dockID: editID)
+        precondition(editing.docks[0].items[1].categoryCollapsed == false)
+
+        var focusItem = DockItem(name: "Focus", kind: .widget, target: "focusTimer")
+        focusItem.focusMinutes = 45
+        let firstTimer = FocusTimer.session(for: focusItem)
+        let secondTimer = FocusTimer.session(for: DockItem(name: "Other", kind: .widget, target: "focusTimer"))
+        precondition(firstTimer !== secondTimer, "Different widget items must have independent timers")
+        precondition(firstTimer === FocusTimer.session(for: focusItem), "Mirrored widgets must share the same timer")
+        precondition(firstTimer.seconds(at: Date()) == 2700)
+        firstTimer.toggle(minutes: 45)
+        precondition(firstTimer.deadline != nil && secondTimer.deadline == nil)
+        firstTimer.toggle(minutes: 45)
+        precondition(firstTimer.deadline == nil && firstTimer.remaining > 2690)
+        firstTimer.deadline = Date().addingTimeInterval(-10)
+        precondition(firstTimer.seconds(at: Date()) == 0)
+        firstTimer.toggle(minutes: 45)
+        precondition(firstTimer.seconds(at: Date()) == 2700, "Completed timers must restart with the configured duration")
+        firstTimer.reset(minutes: 15)
+        precondition(firstTimer.deadline == nil && firstTimer.seconds(at: Date()) == 900)
+        firstTimer.configure(minutes: 45)
+        precondition(firstTimer.seconds(at: Date()) == 900, "Reappearing must preserve a preset timer session")
+        firstTimer.configure(minutes: 30)
+        precondition(firstTimer.seconds(at: Date()) == 1800, "Saved duration changes must reset previously hidden timers")
+
         for control in SystemControlKind.allCases {
             precondition(control.settingsURL.scheme == "x-apple.systempreferences")
             precondition(!control.title.isEmpty && !control.symbol.isEmpty)
