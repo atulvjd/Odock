@@ -17,6 +17,8 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 
 ## Make it yours
 
+- Use **Check for Updates…** in the sidebar or menu bar to check the latest GitHub release. Newer versions offer a Download DMG button. Downloads go to Downloads without replacing existing files; the response size is checked against release metadata. Open the DMG, quit Odock, and replace the app in Applications manually. The updater does not install or relaunch automatically.
+
 - Choose Personal, Work, or Study in the sidebar to switch between independent saved dock layouts. Existing docks seed all three profiles. **Control + Option + Command + P** cycles profiles; the menu bar also offers Next Profile. Edits automatically save to the active profile.
 - Enable **Hide in fullscreen apps** to suppress docks on the display covered by the foreground application's full-screen-sized window (including fullscreen games and video windows). This uses window geometry; it cannot identify every embedded video or game.
 - Enable **Presentation mode**, or press **Control + Option + Command + H**, to hide all docks while sharing or recording your screen. Toggle it off to restore them. It is explicit rather than automatic screen-sharing detection; macOS does not provide a reliable universal signal for third-party sharing apps. Presentation mode resets on restart.
