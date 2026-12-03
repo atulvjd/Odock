@@ -197,6 +197,7 @@ final class DockStore: ObservableObject {
     @Published var docks: [DockConfiguration] = [] { didSet { save() } }
     @Published var selectedID: UUID?
     @Published var arranging = false
+    @Published var draggingItemID: UUID?
     @Published var profiles: [DockProfile] = []
     @Published var activeProfileID: UUID?
     @Published var hideFullscreen = false { didSet { saveProfiles() } }
