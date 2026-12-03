@@ -59,6 +59,13 @@ struct DockItem: Identifiable, Codable, Equatable {
     var shortcutLabel: String = "A"
     var columnSpan: Int? = nil
     var rowSpan: Int? = nil
+    var categoryCollapsed: Bool? = nil
+    var focusMinutes: Int? = nil
+    var clockZones: [String]? = nil
+    var clock24Hour: Bool? = nil
+    var calendarFirstWeekday: Int? = nil
+    var calendarHighlightToday: Bool? = nil
+    var refreshSeconds: Double? = nil
     var keyLabel: String {
         (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + shortcutLabel
     }
@@ -261,6 +268,12 @@ final class DockStore: ObservableObject {
     func removeDock(_ id: UUID) {
         docks.removeAll { $0.id == id }
         selectedID = docks.first?.id
+    }
+
+    func toggleCategory(_ itemID: UUID, dockID: UUID) {
+        guard let dockIndex = docks.firstIndex(where: { $0.id == dockID }),
+              let itemIndex = docks[dockIndex].items.firstIndex(where: { $0.id == itemID && $0.kind == .separator }) else { return }
+        docks[dockIndex].items[itemIndex].categoryCollapsed = !(docks[dockIndex].items[itemIndex].categoryCollapsed ?? false)
     }
 
     func run(_ item: DockItem) {
