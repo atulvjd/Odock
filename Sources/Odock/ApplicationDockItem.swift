@@ -1,0 +1,117 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class RunningApplications: ObservableObject {
+    static let shared = RunningApplications()
+    @Published var applications = NSWorkspace.shared.runningApplications
+    private var observers: [NSObjectProtocol] = []
+    private init() {
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
+            observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.applications = NSWorkspace.shared.runningApplications }
+            })
+        }
+    }
+    func application(for path: String) -> NSRunningApplication? {
+        let target = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        let bundleID = Bundle(url: target)?.bundleIdentifier
+        return applications.first { app in
+            app.bundleURL?.resolvingSymlinksInPath() == target || (bundleID != nil && app.bundleIdentifier == bundleID)
+        }
+    }
+}
+
+struct ApplicationWindow: Identifiable {
+    let id: Int
+    let title: String
+    let element: AXUIElement
+}
+
+struct ApplicationDockItem: View {
+    let item: DockItem
+    let dock: DockConfiguration
+    let store: DockStore
+    let opened: (Bool) -> Void
+    @ObservedObject private var running = RunningApplications.shared
+    @ViewState private var hovered = false
+    @ViewState private var windowsVisible = false
+    @ViewState private var windows: [ApplicationWindow] = []
+    @ViewState private var failure: String?
+    private var application: NSRunningApplication? { running.application(for: item.target) }
+    var body: some View {
+        Button {
+            if let application { application.activate(options: [.activateAllWindows]) }
+            else { store.run(item) }
+        } label: {
+            ItemIcon(item: item, size: dock.iconSize)
+                .scaleEffect(hovered ? dock.magnification : 1)
+                .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
+        }.buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            if application != nil && dock.showRunningIndicators {
+                Circle().fill(DockAppearance.accent(dock.accentName)).frame(width: 4, height: 4).offset(y: 6).allowsHitTesting(false)
+            }
+        }
+        .onHover { hovered = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovered)
+        .help(item.name)
+        .contextMenu {
+            if let application {
+                Button("Show windows…") { loadWindows(); windowsVisible = true }
+                Button("Bring to front") { application.activate(options: [.activateAllWindows]) }
+                Button(application.isHidden ? "Show app" : "Hide app") {
+                    if application.isHidden { application.unhide() } else { application.hide() }
+                }
+                Divider()
+                Button("Quit \(item.name)") { application.terminate() }
+            } else { Button("Open \(item.name)") { store.run(item) } }
+        }
+        .popover(isPresented: $windowsVisible) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack { Text("\(item.name) windows").font(.headline); Spacer(); Button { loadWindows() } label: { Image(systemName: "arrow.clockwise") } }
+                if let failure {
+                    Text(failure).font(.caption).foregroundStyle(.secondary)
+                    Button("Accessibility settings…") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                    }
+                } else if windows.isEmpty { Text("No windows available").foregroundStyle(.secondary) }
+                else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(windows) { window in
+                                Button {
+                                    AXUIElementSetAttributeValue(window.element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+                                    application?.activate(options: [.activateAllWindows])
+                                    let status = AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
+                                    if status == .success { windowsVisible = false }
+                                    else { failure = "This application did not allow the window to be raised." }
+                                } label: {
+                                    Label(window.title, systemImage: "macwindow").lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                                }.buttonStyle(.bordered)
+                            }
+                        }
+                    }.frame(maxHeight: 300)
+                }
+            }.padding(18).frame(width: 320).background(DockTheme.panel).preferredColorScheme(.dark)
+        }
+        .onChange(of: windowsVisible) { _, value in opened(value) }
+        .onDisappear { opened(false) }
+    }
+    private func loadWindows() {
+        windows = []
+        guard let application else { failure = "The application has quit."; return }
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        guard AXIsProcessTrustedWithOptions(options) else { failure = "Enable Odock in Privacy & Security → Accessibility to list and switch windows."; return }
+        let element = AXUIElementCreateApplication(application.processIdentifier)
+        var result: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &result) == .success,
+              let values = result as? [AXUIElement] else { failure = "This app does not expose its windows through Accessibility."; return }
+        windows = values.enumerated().map { index, value in
+            var title: CFTypeRef?
+            AXUIElementCopyAttributeValue(value, kAXTitleAttribute as CFString, &title)
+            return ApplicationWindow(id: index, title: (title as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Window \(index + 1)", element: value)
+        }
+        failure = nil
+    }
+}
