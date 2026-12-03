@@ -6,6 +6,9 @@ struct SettingsView: View {
     @ObservedObject private var login = LoginController.shared
     @ViewState private var editingItem: DockItem? = nil
     @ViewState private var confirmDelete = false
+    @ViewState private var showingUpdates = false
+    @ViewState private var section = "Items"
+    @ViewState private var showingGeneral = false
 
     private var selectedIndex: Int? { store.docks.firstIndex { $0.id == store.selectedID } }
 
@@ -19,15 +22,9 @@ struct SettingsView: View {
                         Text("Your shortcuts, within reach.").font(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(20)
-                VStack(alignment: .leading, spacing: 10) {
-                    Picker("Profile", selection: Binding(get: { store.activeProfileID ?? UUID() }, set: { store.switchProfile($0) })) {
-                        ForEach(store.profiles) { profile in Text(profile.name).tag(profile.id) }
-                    }
-                    Text("⌃⌥⌘P · Next profile").font(.caption2).foregroundStyle(.secondary)
-                    Toggle("Hide in fullscreen apps", isOn: $store.hideFullscreen)
-                    Toggle("Presentation mode", isOn: $store.presentationMode)
-                    Text("⌃⌥⌘H · Hide all docks for screen sharing. Turn off to restore.").font(.caption2).foregroundStyle(.secondary)
-                }.font(.caption).padding(.horizontal, 16).padding(.bottom, 16)
+                Picker("Workspace", selection: Binding(get: { store.activeProfileID ?? UUID() }, set: { store.switchProfile($0) })) {
+                    ForEach(store.profiles) { profile in Text(profile.name).tag(profile.id) }
+                }.labelsHidden().controlSize(.large).padding(.horizontal, 20).padding(.bottom, 24)
                 HStack {
                     Text("YOUR DOCKS").font(.system(size: 10, weight: .semibold)).tracking(1.4).foregroundStyle(.secondary)
                     Spacer()
@@ -49,20 +46,12 @@ struct SettingsView: View {
                 Button { store.addDock() } label: {
                     Label("New dock", systemImage: "plus").frame(maxWidth: .infinity)
                 }.controlSize(.large).padding(16)
-                Divider()
-                Toggle("Arrange selected dock", isOn: $store.arranging).toggleStyle(.switch).font(.caption).padding(16)
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
-                        .toggleStyle(.switch).font(.caption)
-                    if let message = login.message {
-                        Text(message).font(.caption2).foregroundStyle(.secondary)
-                        Button("Login Items settings") { login.openSettings() }.font(.caption)
-                    }
-                }.padding(16).onAppear { login.refresh() }
-                HStack {
-                    Image(systemName: "menubar.arrow.up.rectangle")
-                    Text("Always available in your menu bar")
-                }.font(.system(size: 10)).foregroundStyle(.secondary).padding(16)
+                Divider().padding(.horizontal, 16)
+                VStack(spacing: 12) {
+                    Button { showingGeneral = true } label: { Label("App settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading) }
+                    Button { showingUpdates = true } label: { Label("Updates", systemImage: "arrow.down.circle").frame(maxWidth: .infinity, alignment: .leading) }
+                    HStack { Circle().fill(.green).frame(width: 5, height: 5); Text("All changes saved").font(.caption2).foregroundStyle(.secondary); Spacer() }
+                }.buttonStyle(.plain).font(.callout).foregroundStyle(.secondary).padding(20)
             }.background(DockTheme.sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
         } detail: {
             if let index = selectedIndex {
@@ -94,6 +83,24 @@ struct SettingsView: View {
                 } else { store.docks[index].items.append(updated) }
             }
         }
+        .sheet(isPresented: $showingGeneral) {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("App settings").font(.title2.bold())
+                Toggle("Hide docks in fullscreen apps", isOn: $store.hideFullscreen)
+                Toggle("Presentation mode", isOn: $store.presentationMode)
+                Text("⌃⌥⌘H toggles presentation mode. ⌃⌥⌘P switches workspace profiles.").font(.caption).foregroundStyle(.secondary)
+                Divider()
+                Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
+                if let message = login.message { Text(message).font(.caption); Button("Login Items settings") { login.openSettings() } }
+                HStack { Spacer(); Button("Done") { showingGeneral = false }.buttonStyle(.borderedProminent) }
+            }.toggleStyle(.switch).padding(28).frame(width: 430).onAppear { login.refresh() }
+        }
+        .sheet(isPresented: $showingUpdates) {
+            VStack {
+                UpdatesPanel()
+                Button("Done") { showingUpdates = false }.padding(.bottom, 20)
+            }
+        }
         .alert("Odock", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK") { store.error = nil }
         } message: { Text(store.error ?? "") }
@@ -108,25 +115,29 @@ struct SettingsView: View {
         let dock = store.docks[index]
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                HStack(alignment: .top) {
+                HStack {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("WORKSPACE / DOCK SETTINGS").font(.system(size: 10, weight: .semibold)).tracking(1.6).foregroundStyle(DockTheme.accent)
-                        Text(dock.name).font(.system(size: 28, weight: .bold))
-                        Text("Your apps, shortcuts, and live widgets. In one place.").font(.callout).foregroundStyle(.secondary)
+                        Text("YOUR WORKSPACE").font(.system(size: 10, weight: .semibold)).tracking(2).foregroundStyle(DockTheme.accent)
+                        Text(dock.name).font(.system(size: 32, weight: .semibold, design: .rounded))
+                        Text("\(dock.items.count) items  ·  \(dock.edge.title) edge  ·  \(dock.screenIndex == -1 ? "All displays" : "Selected display")").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
                 }
-                HStack(spacing: 12) {
-                    WorkspaceMetric(title: "Active docks", value: store.docks.filter(\.enabled).count, symbol: "rectangle.3.group")
-                    WorkspaceMetric(title: "Dock items", value: dock.items.count, symbol: "square.grid.2x2")
-                    WorkspaceMetric(title: "Live widgets", value: dock.items.filter { $0.kind == .widget }.count, symbol: "waveform.path")
+                ModernDockPreview(dock: dock)
+                HStack(spacing: 6) {
+                    ForEach(["Items", "Layout", "Appearance", "Behavior"], id: \.self) { name in
+                        Button { section = name } label: {
+                            Text(name).font(.system(size: 13, weight: .medium)).padding(.horizontal, 18).padding(.vertical, 10)
+                                .background(section == name ? DockTheme.accent.opacity(0.16) : .clear, in: Capsule())
+                                .foregroundStyle(section == name ? DockTheme.accent : .secondary)
+                        }.buttonStyle(.plain)
+                    }
+                    Spacer()
+                    if section == "Items" { Toggle("Arrange", isOn: $store.arranging).toggleStyle(.switch).fixedSize() }
                 }
-                ScreenPreview(docks: store.docks, selectedID: dock.id)
-                    .frame(height: 185)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
-
+                Divider().opacity(0.5)
+                if section == "Layout" {
                 VStack(alignment: .leading, spacing: 16) {
                     sectionTitle("PLACEMENT", subtitle: "Give this dock a home.")
                     HStack(spacing: 14) {
@@ -210,12 +221,14 @@ struct SettingsView: View {
                     }
                 }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
 
-                appearanceControls(index)
-                motionControls(index)
+                }
+                if section == "Appearance" { appearanceControls(index) }
+                if section == "Behavior" { motionControls(index) }
+                if section == "Items" {
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        sectionTitle("DOCK ITEMS", subtitle: "Apps, places, and the shortcuts you know by heart.")
+                        sectionTitle("Your collection", subtitle: "Drop apps, folders, or links here to add them.")
                         Spacer()
                         Button { editingItem = DockItem(name: "", kind: .application, target: "") } label: {
                             Label("Add item", systemImage: "plus")
@@ -249,12 +262,13 @@ struct SettingsView: View {
                         }
                     }
                 }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
+                }
                 HStack {
                     Label("Changes save automatically", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Delete dock", role: .destructive) { confirmDelete = true }.buttonStyle(.borderless)
                 }
-            }.padding(28)
+            }.padding(32)
         }.background(LinearGradient(colors: [DockTheme.canvas, Color(red: 0.07, green: 0.065, blue: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 
@@ -391,8 +405,8 @@ struct ItemEditor: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("A shortcut to your next thing.").font(.title2.bold())
-                    Text("Choose what this dock item should do.").foregroundStyle(.secondary)
+                    Text("Add to your dock").font(.title2.bold())
+                    Text("Choose an app, a destination, or a live widget.").foregroundStyle(.secondary)
                 }
                 Spacer()
                 ItemIcon(item: item, size: 44)
