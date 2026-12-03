@@ -28,7 +28,10 @@ struct DockStrip: View {
             return !urls.isEmpty
         }
         .contextMenu {
-            Button(store.arranging ? "Finish arranging" : "Arrange dock") { store.arranging.toggle() }
+            Button(store.arranging && store.selectedID == dock.id ? "Finish arranging" : "Arrange dock") {
+                if store.arranging && store.selectedID == dock.id { store.arranging = false }
+                else { store.selectedID = dock.id; store.arranging = true }
+            }
         }
         .environment(\.colorScheme, .dark)
         .popover(item: $folder, arrowEdge: dock.edge == .top ? .top : .bottom) { item in
@@ -44,7 +47,7 @@ struct DockStrip: View {
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             Group {
             if item.kind == .widget {
-                WidgetTile(item: item, size: dock.iconSize, tileSize: CGSize(width: CGFloat(placement.columns) * grid.unit - 8, height: CGFloat(placement.rows) * grid.unit - 8))
+                WidgetTile(item: item, size: dock.iconSize, tileSize: CGSize(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap), opened: folderChanged)
             } else if item.kind == .systemControl {
                 SystemControlTile(item: item, size: dock.iconSize, opened: folderChanged)
             } else {
@@ -65,9 +68,9 @@ struct DockStrip: View {
             }
             .background(HoverName(name: item.name))
             .accessibilityLabel(item.name)
-            .frame(width: CGFloat(placement.columns) * grid.unit - 8, height: CGFloat(placement.rows) * grid.unit - 8)
+            .frame(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap)
             .overlay {
-                if store.arranging {
+                if store.arranging && store.selectedID == dock.id {
                     RoundedRectangle(cornerRadius: 10).fill(.purple.opacity(0.12))
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.purple.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4])))
                         .draggable(URL(string: "odock-item://move/\(item.id.uuidString)")!)
@@ -78,7 +81,7 @@ struct DockStrip: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if store.arranging && item.kind == .widget {
+                if store.arranging && store.selectedID == dock.id && item.kind == .widget {
                     WidgetResizeHandle(columns: item.columnSpan ?? 2, rows: item.rowSpan ?? 1, unit: grid.unit) { columns, rows in
                         store.resizeWidget(item.id, dockID: dock.id, columns: columns, rows: rows)
                     }
@@ -181,6 +184,12 @@ final class DockWindowManager {
         hotkeyDocks.removeAll()
         let screens = NSScreen.screens
         guard !screens.isEmpty else { return }
+        for (key, identifier) in [(UInt32(35), UInt32(1000)), (UInt32(4), UInt32(1001))] {
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(key, UInt32(cmdKey | optionKey | controlKey), EventHotKeyID(signature: 0x4F444F43, id: identifier), GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let ref { hotkeys.append(ref) }
+            else { store.error = "A profile or presentation hotkey is already in use." }
+        }
         let active = store.docks.filter(\.enabled)
         for dock in active {
             if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
@@ -247,6 +256,8 @@ final class DockWindowManager {
     }
 
     private func toggle(_ identifier: UInt32) {
+        if identifier == 1000 { store.cycleProfile(); return }
+        if identifier == 1001 { store.presentationMode.toggle(); updateVisibility(); return }
         guard let id = hotkeyDocks[identifier] else { return }
         if manuallyHidden.contains(id) { manuallyHidden.remove(id) } else { manuallyHidden.insert(id) }
         updateVisibility()
@@ -255,15 +266,20 @@ final class DockWindowManager {
     private func updateVisibility() {
         let mouse = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
+        let fullscreen = store.hideFullscreen ? FullscreenDetection.activeDisplayIDs() : []
         for (instance, panel) in panels {
             guard let dock = store.docks.first(where: { $0.id == instance.dockID && $0.enabled }),
                   let frame = frames[instance],
                   let screenFrame = screenFrames[instance], let presentation = presentations[instance] else { continue }
             var timing = hoverTiming[instance] ?? DockHoverTiming()
-            let hovered = store.arranging || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
+            let hovered = (store.arranging && store.selectedID == dock.id) || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
                 edge: dock.edge, revealed: timing.visible, suspended: false,
                 mouseButtonDown: NSEvent.pressedMouseButtons != 0)
-            let show = timing.update(hovered: hovered || (presentation.folderOpen && timing.visible), suspended: manuallyHidden.contains(dock.id), now: now,
+            let screen = NSScreen.screens.indices.contains(instance.screenIndex) ? NSScreen.screens[instance.screenIndex] : nil
+            let displayID = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+            let suppressed = store.presentationMode || (displayID.map { fullscreen.contains($0) } ?? false)
+            if suppressed { presentation.folderOpen = false }
+            let show = timing.update(hovered: hovered || (presentation.folderOpen && timing.visible), suspended: manuallyHidden.contains(dock.id) || suppressed, now: now,
                                      revealDelay: dock.revealDelay, hideDelay: dock.hideDelay)
             hoverTiming[instance] = timing
             if show {
