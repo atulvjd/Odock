@@ -147,12 +147,23 @@ struct ModelChecks {
         store.docks[1].offset = 120
         store.docks[1].autoArrange = true
         store.docks[1].edgeGap = 32
+        store.docks[1].dockStyle = "liquidGlass"
+        store.docks[1].accentName = "cyan"
+        store.docks[1].backgroundOpacity = 0.65
+        store.docks[1].cornerRadius = 30
+        store.docks[1].magnification = 1.35
+        store.docks[1].showRunningIndicators = false
         store.docks[1].screenIndex = -1
         store.docks[1].animationStyle = .slideAndFade
         store.docks[1].revealDelay = 0.55
         store.docks[1].animationDuration = 0.6
         store.docks[1].hideDelay = 0.25
         store.docks[2].enabled = false
+        var oldAppearance = try JSONSerialization.jsonObject(with: JSONEncoder().encode(store.docks[1])) as! [String: Any]
+        for key in ["dockStyle", "accentName", "backgroundOpacity", "cornerRadius", "magnification", "showRunningIndicators"] { oldAppearance.removeValue(forKey: key) }
+        let migratedAppearance = try JSONDecoder().decode(DockConfiguration.self, from: JSONSerialization.data(withJSONObject: oldAppearance))
+        precondition(migratedAppearance.dockStyle == "glass" && migratedAppearance.backgroundOpacity == 1 && migratedAppearance.showRunningIndicators)
+        precondition(migratedAppearance.items == store.docks[1].items)
         let restored = DockStore(location: file)
         precondition(restored.docks == store.docks, "All dock and action settings must survive a save and reload")
         precondition(restored.docks[1].items[2].keyLabel == "⌥⇧⌘C", "Shortcut labels must preserve their modifiers")
