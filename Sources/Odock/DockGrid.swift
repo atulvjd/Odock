@@ -20,14 +20,22 @@ struct DockGrid {
     init(_ dock: DockConfiguration) {
         gap = dock.itemGap
         unit = dock.iconSize + 4 + dock.itemGap
-        let autoColumns = dock.edge.vertical ? (dock.items.contains { $0.kind == .widget } ? 2 : 1) : min(12, max(1, dock.items.reduce(0) { $0 + ($1.columnSpan ?? ($1.kind == .widget ? 2 : 1)) }))
+        var collapsed = false
+        let visibleItems = dock.items.filter { item in
+            if item.kind == .separator {
+                collapsed = item.categoryCollapsed ?? false
+                return true
+            }
+            return !collapsed
+        }
+        let autoColumns = dock.edge.vertical ? (visibleItems.contains { $0.kind == .widget } ? 2 : 1) : min(12, max(1, visibleItems.reduce(0) { $0 + ($1.columnSpan ?? ($1.kind == .widget ? 2 : 1)) }))
         columns = max(1, dock.gridColumns == 0 ? autoColumns : dock.gridColumns)
         let columnCount = columns
         var occupied: Set<Int> = []
         var result: [Placement] = []
         var lastRow = 1
         var categoryStart = 0
-        for item in dock.items {
+        for item in visibleItems {
             let width = item.kind == .separator && dock.edge.vertical ? columns : min(columns, max(1, item.columnSpan ?? (item.kind == .widget ? 2 : 1)))
             let height = min(4, max(1, item.rowSpan ?? 1))
             var index = categoryStart
