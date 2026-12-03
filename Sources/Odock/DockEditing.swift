@@ -4,15 +4,26 @@ import AppKit
 extension DockStore {
     func insertDropped(_ urls: [URL], into dockID: UUID, before itemID: UUID? = nil) {
         guard let index = docks.firstIndex(where: { $0.id == dockID }) else { return }
-        var items = docks[index].items
+        var updated = docks
+        var items = updated[index].items
         var insertion = itemID.flatMap { id in items.firstIndex { $0.id == id } } ?? items.count
         for url in urls {
-            if url.scheme == "odock-item", let id = UUID(uuidString: url.lastPathComponent),
-               let source = items.firstIndex(where: { $0.id == id }) {
-                if itemID == id { continue }
-                let moving = items.remove(at: source)
-                if source < insertion { insertion -= 1 }
-                items.insert(moving, at: insertion)
+            if url.scheme == "odock-item" {
+                if let profile = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "profile" })?.value,
+                   profile != activeProfileID?.uuidString { continue }
+                guard let id = UUID(uuidString: url.lastPathComponent), itemID != id,
+                      let sourceDock = updated.firstIndex(where: { $0.items.contains { $0.id == id } }) else { continue }
+                if sourceDock == index {
+                    guard let source = items.firstIndex(where: { $0.id == id }) else { continue }
+                    let moving = items.remove(at: source)
+                    if source < insertion { insertion -= 1 }
+                    items.insert(moving, at: insertion)
+                } else {
+                    guard let source = updated[sourceDock].items.firstIndex(where: { $0.id == id }),
+                          !items.contains(where: { $0.id == id }) else { continue }
+                    let moving = updated[sourceDock].items.remove(at: source)
+                    items.insert(moving, at: insertion)
+                }
                 insertion += 1
             } else {
                 let kind: ActionKind
@@ -31,8 +42,10 @@ extension DockStore {
                 items.insert(DockItem(name: name, kind: kind, target: target), at: insertion)
                 insertion += 1
             }
+            updated[index].items = items
         }
-        if items != docks[index].items { docks[index].items = items }
+        if updated != docks { docks = updated }
+        draggingItemID = nil
     }
 
     func resizeWidget(_ itemID: UUID, dockID: UUID, columns: Int, rows: Int) {
