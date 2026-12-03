@@ -88,6 +88,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var gridRows = 0
     var autoArrange = false
     var edgeGap: Double = 16
+    var itemGap: Double = 8
     var animationStyle: DockAnimationStyle = .slide
     var revealDelay: Double = 0.2
     var animationDuration: Double = 0.3
@@ -97,7 +98,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
-        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap
+        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap
     }
 
     init(from decoder: Decoder) throws {
@@ -113,6 +114,7 @@ extension DockConfiguration {
         items = try values.decodeIfPresent([DockItem].self, forKey: .items) ?? []
         gridColumns = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridColumns) ?? 0))
         gridRows = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridRows) ?? 0))
+        itemGap = min(32, max(0, try values.decodeIfPresent(Double.self, forKey: .itemGap) ?? 8))
         autoArrange = try values.decodeIfPresent(Bool.self, forKey: .autoArrange) ?? false
         edgeGap = min(120, max(0, try values.decodeIfPresent(Double.self, forKey: .edgeGap) ?? 16))
         animationStyle = try values.decodeIfPresent(DockAnimationStyle.self, forKey: .animationStyle) ?? .slide
@@ -195,9 +197,15 @@ final class DockStore: ObservableObject {
     @Published var docks: [DockConfiguration] = [] { didSet { save() } }
     @Published var selectedID: UUID?
     @Published var arranging = false
+    @Published var profiles: [DockProfile] = []
+    @Published var activeProfileID: UUID?
+    @Published var hideFullscreen = false { didSet { saveProfiles() } }
+    @Published var presentationMode = false
+    var profilesReady = false
+    private var loading = true
     @Published var error: String?
     var changed: (() -> Void)?
-    private let location: URL
+    let location: URL
 
     init(location: URL? = nil) {
         self.location = location ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -213,14 +221,18 @@ final class DockStore: ObservableObject {
                 DockItem(name: "Spotlight", kind: .shortcut, target: "", keyCode: 49, shortcutLabel: "Space")
             ])]
         }
+        loadProfiles()
         selectedID = docks.first?.id
+        loading = false
     }
 
     private func save() {
+        guard !loading else { return }
         do {
             try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(docks).write(to: location, options: .atomic)
         } catch { self.error = "Could not save docks: \(error.localizedDescription)" }
+        saveProfiles()
         changed?()
     }
 
