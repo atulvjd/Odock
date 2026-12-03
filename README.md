@@ -2,6 +2,10 @@
 
 A native macOS menu bar app for putting your apps, files, websites, and keyboard shortcuts on any screen edge. Built with SwiftUI and AppKit; requires macOS 14 or newer.
 
+Add **Live widget** items for a Focus Timer (start, pause, reset; right-click the buttons for 5/15/25/50-minute presets), World Clock (London, New York, Tokyo), Month Calendar, or live Memory usage, alongside the existing widgets. Focus timers share one session across docks and reset when the app quits. Memory usage estimates active, wired, and compressed pages. These are built-in Odock widgets; third-party macOS WidgetKit widgets cannot be embedded.
+
+Add a **Separator** item and name it for a category such as Work or Media. Drag it into position in the item list. Vertical docks show a full-width labeled line, and following items stay below that category divider.
+
 ## Build and run
 
 ```sh
