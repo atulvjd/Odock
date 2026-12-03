@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Odock Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Add Dock", action: #selector(addDock), keyEquivalent: "n").target = self
+        menu.addItem(withTitle: "Next Profile (⌃⌥⌘P)", action: #selector(nextProfile), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Toggle Presentation Mode (⌃⌥⌘H)", action: #selector(togglePresentation), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Odock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem?.menu = menu
@@ -46,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func addDock() { store.addDock(); showSettings() }
+    @objc func nextProfile() { store.cycleProfile() }
+    @objc func togglePresentation() { store.presentationMode.toggle() }
 
     @objc func showSettings() {
         if settingsWindow == nil {
