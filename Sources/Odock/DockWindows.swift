@@ -14,6 +14,8 @@ struct DockStrip: View {
     var folderChanged: (Bool) -> Void = { _ in }
     @ViewState private var folder: DockItem? = nil
     @ViewState private var hovered: UUID? = nil
+    @ViewState private var dropBefore: UUID?
+    @ViewState private var dropAtEnd = false
 
     var body: some View {
         let grid = DockGrid(dock)
@@ -25,7 +27,15 @@ struct DockStrip: View {
         .padding(6)
         .dropDestination(for: URL.self) { urls, _ in
             store.insertDropped(urls, into: dock.id)
+            dropBefore = nil
+            dropAtEnd = false
             return !urls.isEmpty
+        } isTargeted: { dropAtEnd = $0 }
+        .overlay(alignment: .bottom) {
+            if dropAtEnd && dropBefore == nil {
+                Text(dock.items.isEmpty ? "Drop here" : "Drop at end").font(.caption2.bold())
+                    .padding(5).background(.purple, in: Capsule()).allowsHitTesting(false)
+            }
         }
         .contextMenu {
             Button(store.arranging && store.selectedID == dock.id ? "Finish arranging" : "Arrange dock") {
@@ -73,11 +83,26 @@ struct DockStrip: View {
                 if store.arranging && store.selectedID == dock.id {
                     RoundedRectangle(cornerRadius: 10).fill(.purple.opacity(0.12))
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.purple.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4])))
-                        .draggable(URL(string: "odock-item://move/\(item.id.uuidString)")!)
-                        .dropDestination(for: URL.self) { urls, _ in
-                            store.insertDropped(urls, into: dock.id, before: item.id)
-                            return !urls.isEmpty
+                        .onDrag {
+                            store.draggingItemID = item.id
+                            return NSItemProvider(object: URL(string: "odock-item://move/\(item.id.uuidString)?profile=\(store.activeProfileID?.uuidString ?? "")")! as NSURL)
                         }
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                store.insertDropped(urls, into: dock.id, before: item.id)
+                dropBefore = nil
+                return !urls.isEmpty
+            } isTargeted: { targeted in
+                if targeted { dropBefore = item.id }
+                else if dropBefore == item.id { dropBefore = nil }
+            }
+            .overlay(alignment: .topLeading) {
+                if dropBefore == item.id {
+                    RoundedRectangle(cornerRadius: 10).stroke(.purple, lineWidth: 3)
+                        .overlay(alignment: .top) {
+                            Text("Insert before").font(.system(size: 9, weight: .bold)).padding(3).background(.purple, in: Capsule())
+                        }.allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -264,6 +289,7 @@ final class DockWindowManager {
     }
 
     private func updateVisibility() {
+        if store.draggingItemID != nil && NSEvent.pressedMouseButtons == 0 { store.draggingItemID = nil }
         let mouse = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
         let fullscreen = store.hideFullscreen ? FullscreenDetection.activeDisplayIDs() : []
@@ -272,7 +298,7 @@ final class DockWindowManager {
                   let frame = frames[instance],
                   let screenFrame = screenFrames[instance], let presentation = presentations[instance] else { continue }
             var timing = hoverTiming[instance] ?? DockHoverTiming()
-            let hovered = (store.arranging && store.selectedID == dock.id) || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
+            let hovered = store.draggingItemID != nil || (store.arranging && store.selectedID == dock.id) || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
                 edge: dock.edge, revealed: timing.visible, suspended: false,
                 mouseButtonDown: NSEvent.pressedMouseButtons != 0)
             let screen = NSScreen.screens.indices.contains(instance.screenIndex) ? NSScreen.screens[instance.screenIndex] : nil
