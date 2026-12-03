@@ -390,6 +390,7 @@ struct ItemEditor: View {
 
     private var valid: Bool {
         guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if item.kind == .separator { return true }
         if item.kind == .widget { return DockWidget(rawValue: item.target) != nil }
         if item.kind == .systemControl { return SystemControlKind(rawValue: item.target) != nil }
         if item.kind == .shortcut { return !recording }
@@ -416,6 +417,7 @@ struct ItemEditor: View {
             }.pickerStyle(.menu).onChange(of: item.kind) { _, kind in
                 recording = false
                 item.target = kind == .widget ? DockWidget.clock.rawValue : ""
+                if kind == .separator { item.name = "Category" }
                 if kind == .systemControl { item.target = SystemControlKind.controls.rawValue; item.name = "System controls" }
                 if kind == .widget && item.name.isEmpty { item.name = "Clock" }
             }
@@ -423,7 +425,9 @@ struct ItemEditor: View {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
                 TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
             }
-            if item.kind == .systemControl {
+            if item.kind == .separator {
+                Text("A labeled divider for grouping dock items. Drag it in Arrange mode to place it between categories.").font(.caption).foregroundStyle(.secondary)
+            } else if item.kind == .systemControl {
                 Picker("Control", selection: $item.target) {
                     ForEach(SystemControlKind.allCases) { control in Text(control.title).tag(control.rawValue) }
                 }.onChange(of: item.target) { old, new in
@@ -443,8 +447,8 @@ struct ItemEditor: View {
                 Picker("Widget", selection: $item.target) {
                     ForEach(DockWidget.allCases) { widget in Text(widget.title).tag(widget.rawValue) }
                 }.onChange(of: item.target) { old, new in
-                    item.columnSpan = new == "spotify" ? 3 : 2
-                    item.rowSpan = ["spotify", "battery", "storage", "systemLoad", "notes", "clipboard"].contains(new) ? 2 : 1
+                    item.columnSpan = ["spotify", "monthCalendar"].contains(new) ? 3 : 2
+                    item.rowSpan = new == "monthCalendar" ? 3 : ["spotify", "battery", "storage", "systemLoad", "notes", "clipboard", "focusTimer", "worldClock", "monthCalendar", "memory"].contains(new) ? 2 : 1
                     if item.name.isEmpty || item.name == DockWidget(rawValue: old)?.title {
                         item.name = DockWidget(rawValue: new)?.title ?? "Widget"
                     }
