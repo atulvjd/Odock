@@ -1,21 +1,23 @@
 import SwiftUI
 
 enum DockWidget: String, CaseIterable, Identifiable {
-    case clock, calendar, uptime, spotify, battery, storage, systemLoad
+    case clock, calendar, uptime, spotify, battery, storage, systemLoad, notes, clipboard
     var id: String { rawValue }
-    var title: String { self == .systemLoad ? "System load" : self == .spotify ? "Spotify" : rawValue.capitalized }
+    var title: String { self == .notes ? "Quick Notes" : self == .clipboard ? "Clipboard History" : self == .systemLoad ? "System load" : self == .spotify ? "Spotify" : rawValue.capitalized }
 }
 
 struct WidgetTile: View {
     let item: DockItem
     let size: CGFloat
     var tileSize: CGSize? = nil
+    var opened: (Bool) -> Void = { _ in }
 
     var body: some View {
         let dimensions = tileSize ?? CGSize(width: size * 2.6 + 20, height: size + 4)
         let kind = DockWidget(rawValue: item.target) ?? .clock
         Group {
-        if kind == .spotify { SpotifyWidget(tileSize: dimensions) }
+        if kind == .notes || kind == .clipboard { ProductivityWidget(kind: kind, tileSize: dimensions, opened: opened) }
+        else if kind == .spotify { SpotifyWidget(tileSize: dimensions) }
         else if [.battery, .storage, .systemLoad].contains(kind) { StatusWidget(kind: kind, tileSize: dimensions) }
         else {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -33,7 +35,7 @@ struct WidgetTile: View {
                             Text(context.date.formatted(.dateTime.month(.abbreviated).year())).foregroundStyle(.secondary)
                         }.font(.system(size: size * 0.2, weight: .medium))
                     }
-                case .spotify, .battery, .storage, .systemLoad: EmptyView()
+                case .spotify, .battery, .storage, .systemLoad, .notes, .clipboard: EmptyView()
                 case .uptime:
                     let minutes = Int(ProcessInfo.processInfo.systemUptime / 60)
                     Text("\(minutes / 60)h \(minutes % 60)m").font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
