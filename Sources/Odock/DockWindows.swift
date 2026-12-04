@@ -44,7 +44,8 @@ struct DockStrip: View {
         }
         .environment(\.colorScheme, .dark)
         .popover(item: $folder, arrowEdge: dock.edge == .top ? .top : .bottom) { item in
-            FolderBrowser(path: item.target, iconSize: dock.iconSize)
+            if item.kind == .smartFolder { SmartFolderBrowser(item: item) }
+            else { FolderBrowser(path: item.target, iconSize: dock.iconSize) }
         }
         .onChange(of: folder?.id) { _, value in folderChanged(value != nil) }
         .onDisappear { folderChanged(false) }
@@ -71,14 +72,14 @@ struct DockStrip: View {
                 }.buttonStyle(.plain)
                 .help(item.categoryCollapsed == true ? "Expand category" : "Collapse category")
             } else if item.kind == .widget {
-                WidgetTile(item: item, size: dock.iconSize, tileSize: CGSize(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap), opened: folderChanged)
+                WidgetStackTile(item: item, size: dock.iconSize, dimensions: CGSize(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap), opened: folderChanged)
             } else if item.kind == .systemControl {
                 SystemControlTile(item: item, size: dock.iconSize, opened: folderChanged)
             } else if item.kind == .application {
                 ApplicationDockItem(item: item, dock: dock, store: store, opened: folderChanged)
             } else {
             Button {
-                if item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)) { folder = item }
+                if item.kind == .smartFolder || (item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target))) { folder = item }
                 else { store.run(item) }
             } label: {
                 ItemIcon(item: item, size: dock.iconSize)
