@@ -59,6 +59,9 @@ struct DockItem: Identifiable, Codable, Equatable {
     var shortcutLabel: String = "A"
     var columnSpan: Int? = nil
     var rowSpan: Int? = nil
+    var customSymbol: String? = nil
+    var customImage: Data? = nil
+    var customColor: String? = nil
     var categoryCollapsed: Bool? = nil
     var focusMinutes: Int? = nil
     var clockZones: [String]? = nil
@@ -215,7 +218,28 @@ enum DockDisplays {
 
 @MainActor
 final class DockStore: ObservableObject {
-    @Published var docks: [DockConfiguration] = [] { didSet { save() } }
+    @Published var docks: [DockConfiguration] = [] { didSet {
+        if !loading && !restoringHistory && oldValue != docks {
+            undoStack.append(oldValue)
+            if undoStack.count > 50 { undoStack.removeFirst() }
+            redoStack.removeAll()
+        }
+        save()
+    } }
+    @Published private(set) var undoStack: [[DockConfiguration]] = []
+    @Published private(set) var redoStack: [[DockConfiguration]] = []
+    private var restoringHistory = false
+    func clearHistory() { undoStack = []; redoStack = [] }
+    func undoLayout() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(docks); restoringHistory = true; docks = previous; restoringHistory = false
+        selectedID = docks.first?.id
+    }
+    func redoLayout() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(docks); restoringHistory = true; docks = next; restoringHistory = false
+        selectedID = docks.first?.id
+    }
     @Published var selectedID: UUID?
     @Published var arranging = false
     @Published var draggingItemID: UUID?
@@ -313,7 +337,14 @@ struct ItemIcon: View {
     var size: CGFloat = 32
     var body: some View {
         Group {
-            if item.kind == .application || item.kind == .file {
+            if let data = item.customImage, let image = NSImage(data: data) {
+                Image(nsImage: image).resizable().scaledToFit()
+            } else if item.customSymbol != nil || item.customColor != nil {
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.25).fill(iconColor)
+                    Image(systemName: item.customSymbol?.isEmpty == false ? item.customSymbol! : item.kind.symbol).font(.system(size: size * 0.48)).foregroundStyle(.white)
+                }
+            } else if item.kind == .application || item.kind == .file {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: item.target)).resizable().scaledToFit()
             } else if item.kind == .website {
                 WebsiteIcon(target: item.target, size: size)
@@ -324,5 +355,8 @@ struct ItemIcon: View {
                 }
             }
         }.frame(width: size, height: size)
+    }
+    private var iconColor: Color {
+        switch item.customColor { case "blue": return .blue; case "green": return .green; case "orange": return .orange; case "pink": return .pink; default: return .purple }
     }
 }
