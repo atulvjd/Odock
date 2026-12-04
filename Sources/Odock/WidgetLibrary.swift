@@ -18,6 +18,28 @@ import EventKit
             } catch { message = error.localizedDescription }
         }
     }
+    private var eventIntervals: [DateInterval] = []
+    private var nextContextRefresh = Date.distantPast
+
+    func inCalendarEvent(at now: Date) -> Bool {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+            nextContextRefresh = .distantPast
+            return false
+        }
+        if now >= nextContextRefresh {
+            let predicate = events.predicateForEvents(
+                withStart: now.addingTimeInterval(-86400),
+                end: now.addingTimeInterval(86400), calendars: nil
+            )
+            eventIntervals = events.events(matching: predicate).compactMap { event in
+                guard !event.isAllDay, event.status != .canceled, event.endDate > event.startDate else { return nil }
+                return DateInterval(start: event.startDate, end: event.endDate)
+            }
+            nextContextRefresh = now.addingTimeInterval(30)
+        }
+        return DockContext.isDuringEvent(now, intervals: eventIntervals)
+    }
+
     func refresh() {
         if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
             let predicate = events.predicateForEvents(withStart: Date(), end: Date().addingTimeInterval(7 * 86400), calendars: nil)
