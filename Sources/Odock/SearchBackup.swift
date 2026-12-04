@@ -43,6 +43,7 @@ extension DockStore {
         selectedID = docks.first?.id
         profilesReady = true
         saveProfiles()
+        clearHistory()
     }
     func exportBackupPanel() {
         let panel = NSSavePanel()
