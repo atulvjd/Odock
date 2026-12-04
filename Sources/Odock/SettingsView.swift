@@ -442,6 +442,20 @@ struct ItemEditor: View {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
                 TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
             }
+            if item.kind != .separator {
+                Picker("Show in dock", selection: Binding(
+                    get: { item.visibility ?? .always },
+                    set: { item.visibility = $0 }
+                )) {
+                    ForEach(DockItemVisibility.allCases, id: \.self) { rule in Text(rule.title).tag(rule) }
+                }
+                if item.visibility == .duringCalendarEvent {
+                    Button("Connect Calendar…") { AgendaStore.shared.connect(reminders: false) }
+                    Text("Uses timed calendar events. All-day and canceled events are ignored.").font(.caption).foregroundStyle(.secondary)
+                } else if item.visibility == .whenShelfHasFiles {
+                    Text("Use Add Files to Drop Shelf in the Odock menu when the shelf is hidden.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if item.kind != .widget && item.kind != .separator && item.kind != .systemControl {
                 DisclosureGroup("Custom icon") {
                     TextField("SF Symbol name (e.g. star.fill)", text: Binding(get: { item.customSymbol ?? "" }, set: { item.customSymbol = $0.isEmpty ? nil : $0 }))
