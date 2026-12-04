@@ -190,6 +190,15 @@ struct ModelChecks {
         firstTimer.configure(minutes: 30)
         precondition(firstTimer.seconds(at: Date()) == 1800, "Saved duration changes must reset previously hidden timers")
 
+        let backup = try editing.backupData()
+        let imported = DockStore(location: directory.appendingPathComponent("imported/configuration.json"))
+        try imported.importBackup(backup)
+        precondition(imported.docks == editing.docks, "Backup import must restore active dock configuration")
+        precondition(imported.profiles.count == editing.profiles.count)
+        let beforeInvalid = imported.docks
+        do { try imported.importBackup(Data("{}".utf8)); preconditionFailure("Invalid backups must fail") } catch { }
+        precondition(imported.docks == beforeInvalid, "Invalid backups must not alter configuration")
+
         for control in SystemControlKind.allCases {
             precondition(control.settingsURL.scheme == "x-apple.systempreferences")
             precondition(!control.title.isEmpty && !control.symbol.isEmpty)
