@@ -101,7 +101,7 @@ struct DockCommandSearch: View {
                                 Image(systemName: result.3.kind.symbol).frame(width: 24)
                                 VStack(alignment: .leading) { Text(result.3.name); Text(result.2).font(.caption).foregroundStyle(.secondary) }
                                 Spacer()
-                                Text(result.3.kind == .widget || result.3.kind == .systemControl ? "Show in settings" : "Open").font(.caption).foregroundStyle(.secondary)
+                                Text(result.3.kind == .widget || result.3.kind == .systemControl || result.3.kind == .smartFolder ? "Show in settings" : "Open").font(.caption).foregroundStyle(.secondary)
                             }.padding(8).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }
@@ -115,7 +115,7 @@ struct DockCommandSearch: View {
         store.switchProfile(result.0)
         store.selectedID = result.1
         close()
-        if result.3.kind == .widget || result.3.kind == .systemControl { edit() }
+        if result.3.kind == .widget || result.3.kind == .systemControl || result.3.kind == .smartFolder { edit() }
         else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { store.run(result.3) } }
     }
 }
