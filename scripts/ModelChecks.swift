@@ -216,6 +216,17 @@ struct ModelChecks {
         let restoredRule = try JSONDecoder().decode(DockItem.self, from: JSONEncoder().encode(contextualItem))
         precondition(restoredRule == contextualItem)
 
+        var smartFolder = DockItem(name: "Reports", kind: .smartFolder, target: directory.path)
+        smartFolder.smartFolderMode = .filter
+        smartFolder.smartFolderFilter = ".pdf"
+        var widgetStack = DockItem(name: "Desk widgets", kind: .widget, target: "clock", columnSpan: 3, rowSpan: 2)
+        widgetStack.stackedWidgets = ["memory", "reminders"]
+        let items = [smartFolder, widgetStack]
+        let restoredItems = try JSONDecoder().decode([DockItem].self, from: JSONEncoder().encode(items))
+        precondition(restoredItems == items, "Smart folder filters and stack order must survive export and restore")
+        let stackDock = DockConfiguration(name: "Stack", edge: .top, items: [widgetStack])
+        precondition(DockGrid(stackDock).placements.count == 1, "A stack must occupy one grid placement")
+
         var customItem = DockItem(name: "Custom", kind: .website, target: "https://example.com")
         customItem.customSymbol = "star.fill"
         customItem.customColor = "pink"
