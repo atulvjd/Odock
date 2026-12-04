@@ -38,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Odock Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Search Docks (⌃⌥⌘Space)…", action: #selector(showSearch), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Add Files to Drop Shelf…", action: #selector(addShelfFiles), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Connect Calendar for Dock Rules…", action: #selector(connectDockCalendar), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Add Dock", action: #selector(addDock), keyEquivalent: "n").target = self
         menu.addItem(withTitle: "Check for Updates…", action: #selector(showUpdates), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Next Profile (⌃⌥⌘P)", action: #selector(nextProfile), keyEquivalent: "").target = self
@@ -50,6 +52,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings()
             UserDefaults.standard.set(true, forKey: "backgroundLaunchConfigured")
         }
+    }
+
+    @objc func addShelfFiles() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        if panel.runModal() == .OK { DropShelf.shared.add(panel.urls) }
+    }
+
+    @objc func connectDockCalendar() {
+        NSApp.activate(ignoringOtherApps: true)
+        AgendaStore.shared.connect(reminders: false)
     }
 
     @objc func showSearch() {
