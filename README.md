@@ -59,3 +59,15 @@ The app is locally ad-hoc signed for development. Distribution signing, drag-and
 Use **Control + Option + Command + Space** or **Search Docks** in the menu bar to search item names, destinations, profiles, and dock names. Enter opens the first result. Widgets and system controls open their dock settings. Results include collapsed and disabled docks across profiles; selecting another profile switches to it.
 
 Use **Export backup** and **Import backup** in the settings sidebar to transfer all profiles, dock layouts, appearance, and widget preferences as JSON. Import replaces the setup after confirmation and saves a recovery JSON beside the configuration in Application Support/Odock. Notes, clipboard history, login registration, and running timer sessions are excluded. File destinations still need to exist on the receiving Mac.
+
+## Gallery and utilities
+
+Open **Widget gallery** from a dock's Items tab to preview widgets and select width/height before adding. Gallery previews are read-only. **Dock presets** in the sidebar creates a new Coding, Study, Media, or Everyday dock without replacing existing docks.
+
+Upcoming Events shows the next seven days; Reminders shows incomplete tasks and supports completion. Choose **Connect / Refresh** to grant Calendar or Reminders access. These widgets refresh every minute while visible. Calendar events are read-only.
+
+The **Drop Shelf** temporarily holds file references for the current app session. Drop files on the tile, drag individual names or **Drag all files** into another app, remove references, or clear the shelf. Original files are never deleted or moved by clearing it.
+
+Sidebar **Undo / Redo** (Command-Z / Shift-Command-Z in settings) keeps the last 50 dock layout changes, including item removal and appearance edits. History resets when switching profiles or importing a backup and does not cover reminder completion, notes, or file operations.
+
+Edit an app, website, file, or keyboard shortcut and expand **Custom icon** to choose a symbol, color, or image. Images are embedded in the setup, including backups. Widgets and category dividers retain their functional layouts.
