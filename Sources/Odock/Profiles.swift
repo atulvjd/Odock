@@ -46,6 +46,7 @@ extension DockStore {
         draggingItemID = nil
         docks = next.docks
         selectedID = docks.first?.id
+        clearHistory()
     }
     func cycleProfile() {
         guard !profiles.isEmpty else { return }
