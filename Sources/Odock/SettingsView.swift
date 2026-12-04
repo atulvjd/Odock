@@ -408,6 +408,11 @@ struct ItemEditor: View {
     private var valid: Bool {
         guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         if item.kind == .separator { return true }
+        if item.kind == .smartFolder {
+            guard item.smartFolderMode == .filter else { return true }
+            return FolderBrowser.browsable(URL(fileURLWithPath: item.target))
+                && !(item.smartFolderFilter ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
         if item.kind == .widget { return DockWidget(rawValue: item.target) != nil }
         if item.kind == .systemControl { return SystemControlKind(rawValue: item.target) != nil }
         if item.kind == .shortcut { return !recording }
@@ -435,6 +440,7 @@ struct ItemEditor: View {
                 recording = false
                 item.target = kind == .widget ? DockWidget.clock.rawValue : ""
                 if kind == .separator { item.name = "Category" }
+                if kind == .smartFolder && item.name.isEmpty { item.name = "Smart Folder" }
                 if kind == .systemControl { item.target = SystemControlKind.controls.rawValue; item.name = "System controls" }
                 if kind == .widget && item.name.isEmpty { item.name = "Clock" }
             }
@@ -487,6 +493,8 @@ struct ItemEditor: View {
                 }
                 Text("Wi-Fi includes a live switch and network connections; Sound includes output volume. Other protected controls open their macOS settings panels.")
                     .font(.caption).foregroundStyle(.secondary)
+            } else if item.kind == .smartFolder {
+                SmartFolderEditor(item: $item)
             } else if item.kind == .widget {
                 HStack {
                     Picker("Width", selection: Binding(get: { item.columnSpan ?? 2 }, set: { item.columnSpan = $0 })) {
@@ -499,16 +507,28 @@ struct ItemEditor: View {
                 Picker("Widget", selection: $item.target) {
                     ForEach(DockWidget.allCases) { widget in Text(widget.title).tag(widget.rawValue) }
                 }.onChange(of: item.target) { old, new in
+                    item.stackedWidgets?.removeAll { $0 == new }
                     item.columnSpan = ["spotify", "monthCalendar"].contains(new) ? 3 : 2
                     item.rowSpan = new == "monthCalendar" ? 3 : ["spotify", "battery", "storage", "systemLoad", "notes", "clipboard", "focusTimer", "worldClock", "monthCalendar", "memory"].contains(new) ? 2 : 1
                     if item.name.isEmpty || item.name == DockWidget(rawValue: old)?.title {
                         item.name = DockWidget(rawValue: new)?.title ?? "Widget"
                     }
                 }
+                Menu("Stack widgets") {
+                    ForEach(DockWidget.allCases.filter { $0.rawValue != item.target }) { widget in
+                        let included = (item.stackedWidgets ?? []).contains(widget.rawValue)
+                        Button {
+                            var pages = item.stackedWidgets ?? []
+                            if included { pages.removeAll { $0 == widget.rawValue } }
+                            else { pages.append(widget.rawValue); item.rowSpan = max(item.rowSpan ?? 1, 2) }
+                            item.stackedWidgets = pages
+                        } label: { Label(widget.title, systemImage: included ? "checkmark" : "plus") }
+                    }
+                }
                 WidgetOptionsEditor(item: $item)
                 Text("Live tiles update automatically. Spotify works with the Mac app and needs Automation permission. Spotify defaults to 3×2; status cards default to 2×2.")
                     .font(.caption).foregroundStyle(.secondary)
-                WidgetTile(item: item, size: 44, tileSize: CGSize(width: CGFloat(item.columnSpan ?? 2) * 56 - 8, height: CGFloat(item.rowSpan ?? 1) * 56 - 8))
+                WidgetStackTile(item: item, size: 44, dimensions: CGSize(width: CGFloat(item.columnSpan ?? 2) * 56 - 8, height: CGFloat(item.rowSpan ?? 1) * 56 - 8))
                     .frame(maxWidth: .infinity).padding(10).background(DockTheme.canvas, in: RoundedRectangle(cornerRadius: 14))
             } else if item.kind == .shortcut {
                 HStack {
