@@ -46,6 +46,35 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum DockItemVisibility: String, Codable, CaseIterable {
+    case always, duringCalendarEvent, whenShelfHasFiles
+
+    var title: String {
+        switch self {
+        case .always: return "Always"
+        case .duringCalendarEvent: return "During calendar events"
+        case .whenShelfHasFiles: return "When Drop Shelf has files"
+        }
+    }
+}
+
+struct DockContext: Equatable {
+    var inCalendarEvent = false
+    var shelfHasFiles = false
+
+    func shows(_ item: DockItem) -> Bool {
+        switch item.visibility ?? .always {
+        case .always: return true
+        case .duringCalendarEvent: return inCalendarEvent
+        case .whenShelfHasFiles: return shelfHasFiles
+        }
+    }
+
+    static func isDuringEvent(_ now: Date, intervals: [DateInterval]) -> Bool {
+        intervals.contains { $0.start <= now && now < $0.end }
+    }
+}
+
 struct DockItem: Identifiable, Codable, Equatable {
     var id = UUID()
     var name: String
@@ -59,6 +88,7 @@ struct DockItem: Identifiable, Codable, Equatable {
     var shortcutLabel: String = "A"
     var columnSpan: Int? = nil
     var rowSpan: Int? = nil
+    var visibility: DockItemVisibility? = nil
     var customSymbol: String? = nil
     var customImage: Data? = nil
     var customColor: String? = nil
