@@ -201,6 +201,21 @@ struct ModelChecks {
         editing.undoLayout()
         editing.docks[0].name = "New edit"
         precondition(editing.redoStack.isEmpty, "New edits must discard redo history")
+        var contextualItem = DockItem(name: "Meeting sound", kind: .systemControl, target: "sound")
+        precondition(DockContext().shows(contextualItem), "Existing items must remain visible")
+        contextualItem.visibility = .duringCalendarEvent
+        precondition(!DockContext().shows(contextualItem))
+        precondition(DockContext(inCalendarEvent: true).shows(contextualItem))
+        contextualItem.visibility = .whenShelfHasFiles
+        precondition(!DockContext(inCalendarEvent: true).shows(contextualItem))
+        precondition(DockContext(shelfHasFiles: true).shows(contextualItem))
+        let eventStart = Date(timeIntervalSince1970: 100)
+        let event = DateInterval(start: eventStart, duration: 60)
+        precondition(DockContext.isDuringEvent(eventStart, intervals: [event]))
+        precondition(!DockContext.isDuringEvent(event.end, intervals: [event]))
+        let restoredRule = try JSONDecoder().decode(DockItem.self, from: JSONEncoder().encode(contextualItem))
+        precondition(restoredRule == contextualItem)
+
         var customItem = DockItem(name: "Custom", kind: .website, target: "https://example.com")
         customItem.customSymbol = "star.fill"
         customItem.customColor = "pink"
