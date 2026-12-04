@@ -190,6 +190,23 @@ struct ModelChecks {
         firstTimer.configure(minutes: 30)
         precondition(firstTimer.seconds(at: Date()) == 1800, "Saved duration changes must reset previously hidden timers")
 
+        editing.clearHistory()
+        let undoBefore = editing.docks
+        editing.docks[0].items.removeLast()
+        let undoAfter = editing.docks
+        editing.undoLayout()
+        precondition(editing.docks == undoBefore, "Undo must recover removed items")
+        editing.redoLayout()
+        precondition(editing.docks == undoAfter, "Redo must restore the edit")
+        editing.undoLayout()
+        editing.docks[0].name = "New edit"
+        precondition(editing.redoStack.isEmpty, "New edits must discard redo history")
+        var customItem = DockItem(name: "Custom", kind: .website, target: "https://example.com")
+        customItem.customSymbol = "star.fill"
+        customItem.customColor = "pink"
+        customItem.customImage = Data([1, 2, 3])
+        let restoredIcon = try JSONDecoder().decode(DockItem.self, from: JSONEncoder().encode(customItem))
+        precondition(restoredIcon == customItem, "Custom icons must persist in configuration and backups")
         let backup = try editing.backupData()
         let imported = DockStore(location: directory.appendingPathComponent("imported/configuration.json"))
         try imported.importBackup(backup)
