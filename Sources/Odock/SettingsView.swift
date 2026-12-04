@@ -49,6 +49,8 @@ struct SettingsView: View {
                 Divider().padding(.horizontal, 16)
                 VStack(spacing: 12) {
                     Button { showingGeneral = true } label: { Label("App settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading) }
+                    Button("Export backup…") { store.exportBackupPanel() }
+                    Button("Import backup…") { store.importBackupPanel() }
                     Button { showingUpdates = true } label: { Label("Updates", systemImage: "arrow.down.circle").frame(maxWidth: .infinity, alignment: .leading) }
                     HStack { Circle().fill(.green).frame(width: 5, height: 5); Text("All changes saved").font(.caption2).foregroundStyle(.secondary); Spacer() }
                 }.buttonStyle(.plain).font(.callout).foregroundStyle(.secondary).padding(20)
