@@ -173,6 +173,7 @@ private struct DockInstance: Hashable {
 @MainActor
 final class DockWindowManager {
     let store: DockStore
+    var search: (() -> Void)?
     var settings: () -> Void = {}
     private var panels: [DockInstance: DockPanel] = [:]
     private var frames: [DockInstance: NSRect] = [:]
@@ -225,7 +226,7 @@ final class DockWindowManager {
         hotkeyDocks.removeAll()
         let screens = NSScreen.screens
         guard !screens.isEmpty else { return }
-        for (key, identifier) in [(UInt32(35), UInt32(1000)), (UInt32(4), UInt32(1001))] {
+        for (key, identifier) in [(UInt32(35), UInt32(1000)), (UInt32(4), UInt32(1001)), (UInt32(49), UInt32(1002))] {
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(key, UInt32(cmdKey | optionKey | controlKey), EventHotKeyID(signature: 0x4F444F43, id: identifier), GetApplicationEventTarget(), 0, &ref)
             if status == noErr, let ref { hotkeys.append(ref) }
@@ -297,6 +298,7 @@ final class DockWindowManager {
     }
 
     private func toggle(_ identifier: UInt32) {
+        if identifier == 1002 { search?(); return }
         if identifier == 1000 { store.cycleProfile(); return }
         if identifier == 1001 { store.presentationMode.toggle(); updateVisibility(); return }
         guard let id = hotkeyDocks[identifier] else { return }
