@@ -183,6 +183,25 @@ final class DockWindowManager {
     private var pendingHide: [DockInstance: DispatchWorkItem] = [:]
     private var manuallyHidden: Set<UUID> = []
     private var timer: Timer?
+    private var contextTimer: Timer?
+    private var contextHiddenItems: [UUID: Set<UUID>] = [:]
+
+    private func hiddenItems() -> [UUID: Set<UUID>] {
+        let needsCalendar = store.docks.contains { dock in
+            dock.enabled && dock.items.contains { $0.visibility == .duringCalendarEvent }
+        }
+        let context = DockContext(
+            inCalendarEvent: needsCalendar && AgendaStore.shared.inCalendarEvent(at: Date()),
+            shelfHasFiles: !DropShelf.shared.files.isEmpty
+        )
+        var result: [UUID: Set<UUID>] = [:]
+        for dock in store.docks where dock.enabled {
+            guard !store.arranging || store.selectedID != dock.id else { continue }
+            let hidden = Set(dock.items.filter { $0.kind != .separator && !context.shows($0) }.map(\.id))
+            if !hidden.isEmpty { result[dock.id] = hidden }
+        }
+        return result
+    }
     private var hotkeys: [EventHotKeyRef] = []
     private var hotkeyDocks: [UInt32: UUID] = [:]
     private var eventHandler: EventHandlerRef?
@@ -210,6 +229,12 @@ final class DockWindowManager {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        contextTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.hiddenItems() != self.contextHiddenItems else { return }
+                self.reload()
+            }
+        }
     }
 
     func reload() {
@@ -232,7 +257,13 @@ final class DockWindowManager {
             if status == noErr, let ref { hotkeys.append(ref) }
             else { store.error = "A profile or presentation hotkey is already in use." }
         }
-        let active = store.docks.filter(\.enabled)
+        contextHiddenItems = hiddenItems()
+        let active = store.docks.filter(\.enabled).compactMap { dock -> DockConfiguration? in
+            guard let hidden = contextHiddenItems[dock.id] else { return dock }
+            var displayed = dock
+            displayed.items.removeAll { hidden.contains($0.id) }
+            return displayed.items.isEmpty ? nil : displayed
+        }
         for dock in active {
             if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
                 let codes: [UInt32] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
