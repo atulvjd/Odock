@@ -53,3 +53,9 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 Keyboard shortcut items send their recorded keys to the focused application. On first use, macOS requests **System Settings → Privacy & Security → Accessibility → Odock**. Application, file, and website actions do not need that permission. Position, display, and keyboard mappings depend on your Mac; shortcut labels use the keyboard layout active when recorded.
 
 The app is locally ad-hoc signed for development. Distribution signing, drag-and-drop, and custom themes are not included yet.
+
+## Search and backups
+
+Use **Control + Option + Command + Space** or **Search Docks** in the menu bar to search item names, destinations, profiles, and dock names. Enter opens the first result. Widgets and system controls open their dock settings. Results include collapsed and disabled docks across profiles; selecting another profile switches to it.
+
+Use **Export backup** and **Import backup** in the settings sidebar to transfer all profiles, dock layouts, appearance, and widget preferences as JSON. Import replaces the setup after confirmation and saves a recovery JSON beside the configuration in Application Support/Odock. Notes, clipboard history, login registration, and running timer sessions are excluded. File destinations still need to exist on the receiving Mac.
