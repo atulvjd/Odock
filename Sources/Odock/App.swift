@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var manager: DockWindowManager!
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
+    private var searchWindow: NSWindow?
     private var updatesWindow: NSWindow?
     private var reloadWork: DispatchWorkItem?
 
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         LoginController.shared.enableInitially()
         manager = DockWindowManager(store: store)
+        manager.search = { [weak self] in self?.showSearch() }
         manager.settings = { [weak self] in self?.showSettings() }
         store.changed = { [weak self] in
             self?.reloadWork?.cancel()
@@ -35,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem?.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Odock")
         let menu = NSMenu()
         menu.addItem(withTitle: "Odock Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Search Docks (⌃⌥⌘Space)…", action: #selector(showSearch), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Add Dock", action: #selector(addDock), keyEquivalent: "n").target = self
         menu.addItem(withTitle: "Check for Updates…", action: #selector(showUpdates), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Next Profile (⌃⌥⌘P)", action: #selector(nextProfile), keyEquivalent: "").target = self
@@ -47,6 +50,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings()
             UserDefaults.standard.set(true, forKey: "backgroundLaunchConfigured")
         }
+    }
+
+    @objc func showSearch() {
+        let previousApp = NSWorkspace.shared.frontmostApplication
+        if searchWindow == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 440), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.title = "Search Odock"
+            window.isReleasedWhenClosed = false
+            searchWindow = window
+        }
+        searchWindow?.contentView = NSHostingView(rootView: DockCommandSearch(store: store, close: { [weak self] in
+            self?.searchWindow?.orderOut(nil)
+            if previousApp?.bundleIdentifier != "com.odock.app" { previousApp?.activate(options: []) }
+        }, edit: { [weak self] in self?.showSettings() }))
+        searchWindow?.center()
+        NSApp.activate(ignoringOtherApps: true)
+        searchWindow?.makeKeyAndOrderFront(nil)
     }
 
     @objc func addDock() { store.addDock(); showSettings() }
