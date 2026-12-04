@@ -20,7 +20,7 @@ enum Edge: String, Codable, CaseIterable, Identifiable {
 }
 
 enum ActionKind: String, Codable, CaseIterable, Identifiable {
-    case application, website, file, shortcut, widget, systemControl, separator
+    case application, website, file, shortcut, widget, systemControl, separator, smartFolder
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -31,6 +31,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .widget: return "Live widget"
         case .systemControl: return "System control"
         case .separator: return "Separator"
+        case .smartFolder: return "Smart folder"
         }
     }
     var symbol: String {
@@ -42,6 +43,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .widget: return "square.grid.2x2.fill"
         case .systemControl: return "switch.2"
         case .separator: return "line.3.horizontal"
+        case .smartFolder: return "folder.badge.gearshape"
         }
     }
 }
@@ -75,6 +77,18 @@ struct DockContext: Equatable {
     }
 }
 
+enum SmartFolderMode: String, Codable, CaseIterable {
+    case downloads, screenshots, filter
+
+    var title: String {
+        switch self {
+        case .downloads: return "Recent Downloads"
+        case .screenshots: return "Recent Screenshots"
+        case .filter: return "Filename Filter"
+        }
+    }
+}
+
 struct DockItem: Identifiable, Codable, Equatable {
     var id = UUID()
     var name: String
@@ -88,6 +102,9 @@ struct DockItem: Identifiable, Codable, Equatable {
     var shortcutLabel: String = "A"
     var columnSpan: Int? = nil
     var rowSpan: Int? = nil
+    var smartFolderMode: SmartFolderMode? = nil
+    var smartFolderFilter: String? = nil
+    var stackedWidgets: [String]? = nil
     var visibility: DockItemVisibility? = nil
     var customSymbol: String? = nil
     var customImage: Data? = nil
