@@ -6,6 +6,7 @@ struct SettingsView: View {
     @ObservedObject private var login = LoginController.shared
     @ViewState private var editingItem: DockItem? = nil
     @ViewState private var confirmDelete = false
+    @ViewState private var gallery = false
     @ViewState private var showingUpdates = false
     @ViewState private var section = "Items"
     @ViewState private var showingGeneral = false
@@ -46,6 +47,13 @@ struct SettingsView: View {
                 Button { store.addDock() } label: {
                     Label("New dock", systemImage: "plus").frame(maxWidth: .infinity)
                 }.controlSize(.large).padding(16)
+                Menu("Dock presets") {
+                    ForEach(["Coding", "Study", "Media", "Everyday"], id: \.self) { name in Button(name) { store.addPreset(name) } }
+                }.padding(.horizontal, 20)
+                HStack {
+                    Button("Undo") { store.undoLayout() }.disabled(store.undoStack.isEmpty).keyboardShortcut("z", modifiers: .command)
+                    Button("Redo") { store.redoLayout() }.disabled(store.redoStack.isEmpty).keyboardShortcut("z", modifiers: [.command, .shift])
+                }.padding()
                 Divider().padding(.horizontal, 16)
                 VStack(spacing: 12) {
                     Button { showingGeneral = true } label: { Label("App settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading) }
@@ -77,6 +85,12 @@ struct SettingsView: View {
         .tint(DockTheme.accent)
         .preferredColorScheme(.dark)
         .frame(minWidth: 900, minHeight: 680)
+        .sheet(isPresented: $gallery) {
+            WidgetGallery { item in
+                guard let index = selectedIndex else { return }
+                store.docks[index].items.append(item)
+            }
+        }
         .sheet(item: $editingItem) { item in
             ItemEditor(item: item) { updated in
                 guard let index = selectedIndex else { return }
@@ -232,6 +246,7 @@ struct SettingsView: View {
                     HStack {
                         sectionTitle("Your collection", subtitle: "Drop apps, folders, or links here to add them.")
                         Spacer()
+                        Button("Widget gallery") { gallery = true }
                         Button { editingItem = DockItem(name: "", kind: .application, target: "") } label: {
                             Label("Add item", systemImage: "plus")
                         }.buttonStyle(.borderedProminent)
@@ -426,6 +441,26 @@ struct ItemEditor: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
                 TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
+            }
+            if item.kind != .widget && item.kind != .separator && item.kind != .systemControl {
+                DisclosureGroup("Custom icon") {
+                    TextField("SF Symbol name (e.g. star.fill)", text: Binding(get: { item.customSymbol ?? "" }, set: { item.customSymbol = $0.isEmpty ? nil : $0 }))
+                    Picker("Color", selection: Binding(get: { item.customColor ?? "default" }, set: { item.customColor = $0 == "default" ? nil : $0 })) {
+                        ForEach(["default", "purple", "blue", "green", "orange", "pink"], id: \.self) { Text($0.capitalized).tag($0) }
+                    }
+                    HStack {
+                        Button("Choose image…") {
+                            let panel = NSOpenPanel()
+                            panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff]
+                            if panel.runModal() == .OK, let url = panel.url, let image = NSImage(contentsOf: url) {
+                                let thumbnail = NSImage(size: NSSize(width: 128, height: 128))
+                                thumbnail.lockFocus(); image.draw(in: NSRect(x: 0, y: 0, width: 128, height: 128)); thumbnail.unlockFocus()
+                                item.customImage = thumbnail.tiffRepresentation
+                            }
+                        }
+                        Button("Reset icon") { item.customSymbol = nil; item.customColor = nil; item.customImage = nil }
+                    }
+                }
             }
             if item.kind == .separator {
                 Toggle("Category collapsed", isOn: Binding(get: { item.categoryCollapsed ?? false }, set: { item.categoryCollapsed = $0 }))
