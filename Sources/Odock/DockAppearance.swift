@@ -18,20 +18,35 @@ struct DockSurface: View {
     let dock: DockConfiguration
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: dock.cornerRadius, style: .continuous) }
     var body: some View {
-        Group {
-            if dock.dockStyle == "liquidGlass" {
-                if #available(macOS 26.0, *) {
-                    Color.clear.glassEffect(.regular, in: shape)
-                } else { translucent }
-            } else if dock.dockStyle == "solid" {
-                shape.fill(Color(white: 0.10))
-            } else if dock.dockStyle == "midnight" {
-                shape.fill(LinearGradient(colors: [Color(red: 0.09, green: 0.10, blue: 0.20), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
-            } else { translucent }
+        if #available(macOS 26.0, *), Self.isLiquidGlass(dock.dockStyle) {
+            Color.clear
+                .glassEffect(glass, in: shape)
+                .opacity(dock.backgroundOpacity)
+        } else {
+            classicSurface
+                .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.12 : 0.06)))
+                .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.05), DockAppearance.accent(dock.accentName).opacity(0.25)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                .opacity(dock.backgroundOpacity)
         }
-        .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.12 : 0.06)))
-        .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.05), DockAppearance.accent(dock.accentName).opacity(0.25)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-        .opacity(dock.backgroundOpacity)
     }
-    private var translucent: some View { shape.fill(.ultraThinMaterial) }
+
+    static func isLiquidGlass(_ style: String) -> Bool {
+        style == "liquidGlass" || style == "liquidGlassClear"
+    }
+
+    @available(macOS 26.0, *)
+    private var glass: Glass {
+        let material: Glass = dock.dockStyle == "liquidGlassClear" ? .clear : .regular
+        return material.interactive()
+    }
+
+    @ViewBuilder private var classicSurface: some View {
+        if dock.dockStyle == "solid" {
+            shape.fill(Color(white: 0.10))
+        } else if dock.dockStyle == "midnight" {
+            shape.fill(LinearGradient(colors: [Color(red: 0.09, green: 0.10, blue: 0.20), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
+        } else {
+            shape.fill(.ultraThinMaterial)
+        }
+    }
 }
