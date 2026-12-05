@@ -8,6 +8,7 @@ final class DockPanel: NSPanel {
 }
 
 struct DockStrip: View {
+    @Environment(\.colorScheme) private var systemColorScheme
     let dock: DockConfiguration
     @ObservedObject var store: DockStore
     let settings: () -> Void
@@ -42,13 +43,18 @@ struct DockStrip: View {
                 else { store.selectedID = dock.id; store.arranging = true }
             }
         }
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, dockColorScheme)
         .popover(item: $folder, arrowEdge: dock.edge == .top ? .top : .bottom) { item in
             if item.kind == .smartFolder { SmartFolderBrowser(item: item) }
             else { FolderBrowser(path: item.target, iconSize: dock.iconSize) }
         }
         .onChange(of: folder?.id) { _, value in folderChanged(value != nil) }
         .onDisappear { folderChanged(false) }
+    }
+
+    private var dockColorScheme: ColorScheme {
+        if #available(macOS 26.0, *), DockSurface.isLiquidGlass(dock.dockStyle) { return systemColorScheme }
+        return .dark
     }
 
     @ViewBuilder private var contents: some View {
