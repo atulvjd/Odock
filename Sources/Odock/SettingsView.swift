@@ -295,6 +295,7 @@ struct SettingsView: View {
             Picker("Theme", selection: $store.docks[index].dockStyle) {
                 Text("Frosted glass").tag("glass")
                 Text("Liquid Glass").tag("liquidGlass")
+                Text("Liquid Glass (Clear)").tag("liquidGlassClear")
                 Text("Midnight").tag("midnight")
                 Text("Solid").tag("solid")
             }
@@ -303,6 +304,7 @@ struct SettingsView: View {
                     Text(name.capitalized).tag(name)
                 }
             }
+            .disabled(DockSurface.isLiquidGlass(store.docks[index].dockStyle) && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26)
             HStack {
                 Text("Background opacity").font(.caption)
                 Slider(value: $store.docks[index].backgroundOpacity, in: 0.1...1, step: 0.05)
@@ -319,7 +321,7 @@ struct SettingsView: View {
                 Text(store.docks[index].magnification.formatted(.number.precision(.fractionLength(2))) + "×").font(.caption.monospacedDigit())
             }
             Toggle("Show running-app indicators", isOn: $store.docks[index].showRunningIndicators)
-            Text("Right-click a running app for its windows, Hide, and Quit. Liquid Glass uses the native effect on macOS 26+ and frosted glass on older versions. Opacity changes the background, not your icons.")
+            Text("Right-click a running app for its windows, Hide, and Quit. Liquid Glass uses the native material on macOS 26 and later. Clear shows more of the background. Earlier versions use frosted glass.")
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14))
     }
