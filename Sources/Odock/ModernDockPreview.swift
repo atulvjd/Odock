@@ -10,7 +10,7 @@ struct ModernDockPreview: View {
                 HStack {
                     Label("LIVE PREVIEW", systemImage: "viewfinder").font(.system(size: 9, weight: .semibold)).tracking(1.5)
                     Spacer()
-                    Text(dock.dockStyle == "liquidGlass" ? "Liquid Glass" : dock.dockStyle.capitalized).font(.caption2)
+                    Text(dock.dockStyle == "liquidGlassClear" ? "Liquid Glass (Clear)" : DockSurface.isLiquidGlass(dock.dockStyle) ? "Liquid Glass" : dock.dockStyle.capitalized).font(.caption2)
                 }.foregroundStyle(.white.opacity(0.5))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
