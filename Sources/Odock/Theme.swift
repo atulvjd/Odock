@@ -22,3 +22,17 @@ struct DockIconFace: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
     }
 }
+
+struct DockDivider: View {
+    let verticalDock: Bool
+
+    var body: some View {
+        if verticalDock {
+            Rectangle().fill(.primary.opacity(0.28)).frame(height: 1).padding(.horizontal, 6)
+                .accessibilityHidden(true)
+        } else {
+            Rectangle().fill(.primary.opacity(0.28)).frame(width: 1).padding(.vertical, 6)
+                .accessibilityHidden(true)
+        }
+    }
+}
