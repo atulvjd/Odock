@@ -154,6 +154,9 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var backgroundOpacity: Double = 1
     var cornerRadius: Double = 20
     var magnification: Double = 1.12
+    var automaticallyHides = true
+    var animatesAppLaunch = true
+    var recentAppCount = 0
     var showRunningIndicators = true
     var animationStyle: DockAnimationStyle = .slide
     var revealDelay: Double = 0.2
@@ -163,6 +166,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
 
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
+        case automaticallyHides, animatesAppLaunch, recentAppCount
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
         case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap, dockStyle, liquidGlassUsesSystemAccent, accentName, backgroundOpacity, cornerRadius, magnification, showRunningIndicators
     }
@@ -185,6 +189,9 @@ extension DockConfiguration {
         accentName = try values.decodeIfPresent(String.self, forKey: .accentName) ?? "violet"
         backgroundOpacity = min(1, max(0.1, try values.decodeIfPresent(Double.self, forKey: .backgroundOpacity) ?? 1))
         cornerRadius = min(40, max(0, try values.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 20))
+        automaticallyHides = try values.decodeIfPresent(Bool.self, forKey: .automaticallyHides) ?? true
+        animatesAppLaunch = try values.decodeIfPresent(Bool.self, forKey: .animatesAppLaunch) ?? true
+        recentAppCount = min(6, max(0, try values.decodeIfPresent(Int.self, forKey: .recentAppCount) ?? 0))
         magnification = min(1.5, max(1, try values.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.12))
         showRunningIndicators = try values.decodeIfPresent(Bool.self, forKey: .showRunningIndicators) ?? true
         itemGap = min(32, max(0, try values.decodeIfPresent(Double.self, forKey: .itemGap) ?? 8))
