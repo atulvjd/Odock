@@ -44,12 +44,17 @@ struct DockStrip: View {
             }
         }
         .environment(\.colorScheme, dockColorScheme)
-        .popover(item: $folder, arrowEdge: dock.edge == .top ? .top : .bottom) { item in
-            if item.kind == .smartFolder { SmartFolderBrowser(item: item) }
-            else { FolderBrowser(path: item.target, iconSize: dock.iconSize) }
-        }
         .onChange(of: folder?.id) { _, value in folderChanged(value != nil) }
         .onDisappear { folderChanged(false) }
+    }
+
+    private var folderAttachmentEdge: SwiftUI.Edge {
+        switch dock.edge {
+        case .left: return .trailing
+        case .right: return .leading
+        case .top: return .bottom
+        case .bottom: return .top
+        }
     }
 
     private var dockColorScheme: ColorScheme {
@@ -62,7 +67,9 @@ struct DockStrip: View {
         ForEach(dock.items) { item in
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             Group {
-            if item.kind == .separator {
+            if item.kind == .separator && item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                DockDivider(verticalDock: dock.edge.vertical)
+            } else if item.kind == .separator {
                 Button { store.toggleCategory(item.id, dockID: dock.id) } label: {
                 if dock.edge.vertical {
                     VStack(spacing: 5) {
@@ -93,9 +100,16 @@ struct DockStrip: View {
             .buttonStyle(.plain)
             .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
             .onHover { hovered = $0 ? item.id : nil }
+        .popover(item: Binding(
+                get: { folder?.id == item.id ? folder : nil },
+                set: { if folder?.id == item.id { folder = $0 } }
+            ), arrowEdge: folderAttachmentEdge) { selected in
+            if selected.kind == .smartFolder { SmartFolderBrowser(item: selected) }
+            else { FolderBrowser(path: selected.target, iconSize: dock.iconSize) }
+        }
             }
             }
-            .background(HoverName(name: item.name))
+            .background { if !item.name.isEmpty { HoverName(name: item.name) } }
             .accessibilityLabel(item.name)
             .frame(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap)
             .overlay {
