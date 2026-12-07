@@ -34,6 +34,8 @@ struct ApplicationDockItem: View {
     let store: DockStore
     let opened: (Bool) -> Void
     @ObservedObject private var running = RunningApplications.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var launchCount = 0
     @ViewState private var hovered = false
     @ViewState private var windowsVisible = false
     @ViewState private var windows: [ApplicationWindow] = []
@@ -42,19 +44,26 @@ struct ApplicationDockItem: View {
     var body: some View {
         Button {
             if let application { application.activate(options: [.activateAllWindows]) }
-            else { store.run(item) }
+            else {
+                if dock.animatesAppLaunch && !reduceMotion { launchCount += 1 }
+                store.run(item)
+            }
         } label: {
-            ItemIcon(item: item, size: dock.iconSize)
-                .scaleEffect(hovered ? dock.magnification : 1)
-                .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
+            DockIconFace(item: item, dock: dock, hovered: hovered)
+                .keyframeAnimator(initialValue: 0.0, trigger: launchCount) { icon, lift in
+                    icon.offset(x: dock.edge == .left ? lift : dock.edge == .right ? -lift : 0,
+                                y: dock.edge == .top ? lift : dock.edge == .bottom ? -lift : 0)
+                } keyframes: { _ in
+                    CubicKeyframe(7, duration: 0.14)
+                    CubicKeyframe(0, duration: 0.22)
+                }
         }.buttonStyle(.plain)
         .overlay(alignment: .bottom) {
             if application != nil && dock.showRunningIndicators {
-                Circle().fill(DockAppearance.accent(dock.accentName)).frame(width: 4, height: 4).offset(y: 6).allowsHitTesting(false)
+                Capsule().fill(.primary.opacity(0.65)).frame(width: 6, height: 3).offset(y: 3).allowsHitTesting(false)
             }
         }
         .onHover { hovered = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovered)
         .help(item.name)
         .contextMenu {
             if let application {
