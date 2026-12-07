@@ -57,7 +57,7 @@ struct SystemControlTile: View {
         Button { showing.toggle() } label: {
             Image(systemName: kind.symbol).font(.system(size: size * 0.48))
                 .frame(width: size + 4, height: size + 4)
-                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: min(14, size / 4)))
         }.buttonStyle(.plain)
         .popover(isPresented: $showing) {
             if kind == .wifi { WiFiPanel() }
