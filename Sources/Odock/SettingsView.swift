@@ -424,8 +424,8 @@ struct ItemEditor: View {
     @ViewState private var recording = false
 
     private var valid: Bool {
-        guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         if item.kind == .separator { return true }
+        guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         if item.kind == .smartFolder {
             guard item.smartFolderMode == .filter else { return true }
             return FolderBrowser.browsable(URL(fileURLWithPath: item.target))
@@ -457,14 +457,14 @@ struct ItemEditor: View {
             }.pickerStyle(.menu).onChange(of: item.kind) { _, kind in
                 recording = false
                 item.target = kind == .widget ? DockWidget.clock.rawValue : ""
-                if kind == .separator { item.name = "Category" }
+                if kind == .separator { item.name = ""; item.categoryCollapsed = false }
                 if kind == .smartFolder && item.name.isEmpty { item.name = "Smart Folder" }
                 if kind == .systemControl { item.target = SystemControlKind.controls.rawValue; item.name = "System controls" }
                 if kind == .widget && item.name.isEmpty { item.name = "Clock" }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
-                TextField("e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
+                TextField(item.kind == .separator ? "Optional category label" : "e.g. My browser", text: $item.name).textFieldStyle(.roundedBorder)
             }
             if item.kind != .separator {
                 Picker("Show in dock", selection: Binding(
@@ -502,7 +502,8 @@ struct ItemEditor: View {
             }
             if item.kind == .separator {
                 Toggle("Category collapsed", isOn: Binding(get: { item.categoryCollapsed ?? false }, set: { item.categoryCollapsed = $0 }))
-                Text("A labeled divider for grouping dock items. Drag it in Arrange mode to place it between categories.").font(.caption).foregroundStyle(.secondary)
+                .disabled(item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Text("Leave the name empty for a plain divider.").font(.caption).foregroundStyle(.secondary)
             } else if item.kind == .systemControl {
                 Picker("Control", selection: $item.target) {
                     ForEach(SystemControlKind.allCases) { control in Text(control.title).tag(control.rawValue) }
@@ -586,6 +587,7 @@ struct ItemEditor: View {
                 Button("Save item") {
                     item.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
                     item.target = item.target.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if item.kind == .separator && item.name.isEmpty { item.categoryCollapsed = false }
                     save(item); dismiss()
                 }.buttonStyle(.borderedProminent).disabled(!valid).keyboardShortcut(.defaultAction)
             }
