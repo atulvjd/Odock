@@ -72,7 +72,9 @@ struct ModernDockPreview: View {
     }
 
     @ViewBuilder private func preview(_ item: DockItem) -> some View {
-        if item.kind == .separator {
+        if item.kind == .separator && item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            DockDivider(verticalDock: dock.edge.vertical)
+        } else if item.kind == .separator {
             VStack(spacing: 4) {
                 Capsule().fill(.secondary.opacity(0.55)).frame(height: 1)
                 Text(item.name).font(.caption2.weight(.medium)).lineLimit(1)
