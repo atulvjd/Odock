@@ -20,7 +20,6 @@ struct SettingsView: View {
                     Image(systemName: "square.stack.3d.up.fill").font(.title2).foregroundStyle(DockTheme.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Odock").font(.title2.bold())
-                        Text("Your shortcuts, within reach.").font(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(20)
                 Picker("Workspace", selection: Binding(get: { store.activeProfileID ?? UUID() }, set: { store.switchProfile($0) })) {
@@ -44,24 +43,35 @@ struct SettingsView: View {
                         }.padding(.vertical, 6).tag(dock.id)
                     }
                 }.listStyle(.sidebar)
-                Button { store.addDock() } label: {
-                    Label("New dock", systemImage: "plus").frame(maxWidth: .infinity)
-                }.controlSize(.large).padding(16)
-                Menu("Dock presets") {
-                    ForEach(["Coding", "Study", "Media", "Everyday"], id: \.self) { name in Button(name) { store.addPreset(name) } }
-                }.padding(.horizontal, 20)
-                HStack {
-                    Button("Undo") { store.undoLayout() }.disabled(store.undoStack.isEmpty).keyboardShortcut("z", modifiers: .command)
-                    Button("Redo") { store.redoLayout() }.disabled(store.redoStack.isEmpty).keyboardShortcut("z", modifiers: [.command, .shift])
-                }.padding()
                 Divider().padding(.horizontal, 16)
-                VStack(spacing: 12) {
-                    Button { showingGeneral = true } label: { Label("App settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading) }
-                    Button("Export backup…") { store.exportBackupPanel() }
-                    Button("Import backup…") { store.importBackupPanel() }
-                    Button { showingUpdates = true } label: { Label("Updates", systemImage: "arrow.down.circle").frame(maxWidth: .infinity, alignment: .leading) }
-                    HStack { Circle().fill(.green).frame(width: 5, height: 5); Text("All changes saved").font(.caption2).foregroundStyle(.secondary); Spacer() }
-                }.buttonStyle(.plain).font(.callout).foregroundStyle(.secondary).padding(20)
+                HStack(spacing: 8) {
+                    Button { store.addDock() } label: { Label("New dock", systemImage: "plus") }
+                    Menu {
+                        Section("Dock presets") {
+                            ForEach(["Coding", "Study", "Media", "Everyday"], id: \.self) { name in
+                                Button(name) { store.addPreset(name) }
+                            }
+                        }
+                    } label: { Image(systemName: "square.grid.2x2") }
+                    .fixedSize().help("Dock presets").accessibilityLabel("Dock presets")
+                }.padding(.horizontal, 16).padding(.vertical, 10)
+                HStack(spacing: 12) {
+                    Button { store.undoLayout() } label: { Image(systemName: "arrow.uturn.backward") }
+                        .disabled(store.undoStack.isEmpty).keyboardShortcut("z", modifiers: .command)
+                        .help("Undo layout change").accessibilityLabel("Undo layout change")
+                    Button { store.redoLayout() } label: { Image(systemName: "arrow.uturn.forward") }
+                        .disabled(store.redoStack.isEmpty).keyboardShortcut("z", modifiers: [.command, .shift])
+                        .help("Redo layout change").accessibilityLabel("Redo layout change")
+                    Spacer()
+                    Menu {
+                        Button("App settings") { showingGeneral = true }
+                        Button("Updates") { showingUpdates = true }
+                        Divider()
+                        Button("Export backup…") { store.exportBackupPanel() }
+                        Button("Import backup…") { store.importBackupPanel() }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .fixedSize().help("More options").accessibilityLabel("More options")
+                }.buttonStyle(.borderless).padding(.horizontal, 18).padding(.bottom, 16)
             }.background(DockTheme.sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
         } detail: {
             if let index = selectedIndex {
@@ -133,23 +143,17 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("YOUR WORKSPACE").font(.system(size: 10, weight: .semibold)).tracking(2).foregroundStyle(DockTheme.accent)
-                        Text(dock.name).font(.system(size: 32, weight: .semibold, design: .rounded))
+                        Text(dock.name).font(.system(size: 29, weight: .semibold))
                         Text("\(dock.items.count) items  ·  \(dock.edge.title) edge  ·  \(dock.screenIndex == -1 ? "All displays" : "Selected display")").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
                 }
                 ModernDockPreview(dock: dock)
-                HStack(spacing: 6) {
-                    ForEach(["Items", "Layout", "Appearance", "Behavior"], id: \.self) { name in
-                        Button { section = name } label: {
-                            Text(name).font(.system(size: 13, weight: .medium)).padding(.horizontal, 18).padding(.vertical, 10)
-                                .background(section == name ? DockTheme.accent.opacity(0.16) : .clear, in: Capsule())
-                                .foregroundStyle(section == name ? DockTheme.accent : .secondary)
-                        }.buttonStyle(.plain)
-                    }
-                    Spacer()
+                HStack(spacing: 16) {
+                    Picker("Dock settings", selection: $section) {
+                        ForEach(["Items", "Layout", "Appearance", "Behavior"], id: \.self) { Text($0).tag($0) }
+                    }.pickerStyle(.segmented).labelsHidden().controlSize(.large)
                     if section == "Items" { Toggle("Arrange", isOn: $store.arranging).toggleStyle(.switch).fixedSize() }
                 }
                 Divider().opacity(0.5)
@@ -332,16 +336,26 @@ struct SettingsView: View {
     private func motionControls(_ index: Int) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             sectionTitle("REVEAL & ANIMATION", subtitle: "Give your dock a smooth entrance, at your own pace.")
+            Toggle("Automatically hide and show this dock", isOn: $store.docks[index].automaticallyHides)
+            Toggle("Animate opening apps", isOn: $store.docks[index].animatesAppLaunch)
+            Picker("Recent apps", selection: $store.docks[index].recentAppCount) {
+                Text("Off").tag(0)
+                ForEach(1...6, id: \.self) { count in Text("\(count)").tag(count) }
+            }
+            Text("Recent apps appear after your pinned items during this Odock session.")
+                .font(.caption).foregroundStyle(.secondary)
             Picker("Animation", selection: $store.docks[index].animationStyle) {
                 ForEach(DockAnimationStyle.allCases) { style in Text(style.title).tag(style) }
             }.pickerStyle(.segmented)
             timingSlider("Reveal delay", subtitle: "How long to stay at the screen edge before revealing.",
                          value: $store.docks[index].revealDelay, range: 0...1.5)
+                .disabled(!store.docks[index].automaticallyHides)
             timingSlider("Animation duration", subtitle: "Shorter is faster. Longer is a gentler rise.",
                          value: $store.docks[index].animationDuration, range: 0.1...1.2)
                 .disabled(store.docks[index].animationStyle == .instant)
             timingSlider("Hide delay", subtitle: "How long to wait after your pointer leaves.",
                          value: $store.docks[index].hideDelay, range: 0...1)
+                .disabled(!store.docks[index].automaticallyHides)
             Text("Slides in from the selected edge. Changes apply immediately and save automatically.")
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
@@ -362,7 +376,7 @@ struct SettingsView: View {
 
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 10, weight: .bold)).tracking(1.4)
+            Text(title.capitalized).font(.headline)
             Text(subtitle).font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -378,7 +392,6 @@ struct ScreenPreview: View {
                 HStack(spacing: 4) {
                     ForEach(0..<3) { _ in Circle().fill(.white.opacity(0.25)).frame(width: 4, height: 4) }
                     Spacer()
-                    Text("YOUR WORKSPACE").font(.system(size: 7, weight: .semibold)).tracking(1.4).foregroundStyle(.white.opacity(0.4))
                 }.padding(10)
                 Spacer()
                 Image(systemName: "sparkle").font(.system(size: 24)).foregroundStyle(.white.opacity(0.15))
