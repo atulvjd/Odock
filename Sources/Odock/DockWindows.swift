@@ -88,15 +88,11 @@ struct DockStrip: View {
                 if item.kind == .smartFolder || (item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target))) { folder = item }
                 else { store.run(item) }
             } label: {
-                ItemIcon(item: item, size: dock.iconSize)
-                    .scaleEffect(hovered == item.id ? dock.magnification : 1)
-                    .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
-                    .background(hovered == item.id ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                DockIconFace(item: item, dock: dock, hovered: hovered == item.id)
             }
             .buttonStyle(.plain)
             .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
             .onHover { hovered = $0 ? item.id : nil }
-            .animation(.easeOut(duration: 0.15), value: hovered)
             }
             }
             .background(HoverName(name: item.name))
@@ -212,6 +208,9 @@ final class DockWindowManager {
     private var hotkeys: [EventHotKeyRef] = []
     private var hotkeyDocks: [UInt32: UUID] = [:]
     private var eventHandler: EventHandlerRef?
+    private var renderedArrangementMode = false
+    private var recentApps: [DockItem] = []
+    private var appObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
 
     init(store: DockStore) {
@@ -231,6 +230,16 @@ final class DockWindowManager {
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reload() }
         }
+        if let app = NSWorkspace.shared.frontmostApplication { recordRecent(app) }
+        appObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            MainActor.assumeIsolated {
+                guard let self, let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      self.recordRecent(app), !self.store.arranging, self.store.docks.contains(where: { $0.enabled && $0.recentAppCount > 0 }) else { return }
+                self.reload()
+            }
+        }
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateVisibility() }
         }
@@ -238,13 +247,31 @@ final class DockWindowManager {
         self.timer = timer
         contextTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.hiddenItems() != self.contextHiddenItems else { return }
+                guard let self else { return }
+                let arrangingChanged = self.renderedArrangementMode != self.store.arranging &&
+                    self.store.docks.contains { $0.enabled && $0.recentAppCount > 0 }
+                guard arrangingChanged || self.hiddenItems() != self.contextHiddenItems else { return }
                 self.reload()
             }
         }
     }
 
+    @discardableResult
+    private func recordRecent(_ app: NSRunningApplication) -> Bool {
+        guard app.activationPolicy == .regular, app.bundleIdentifier != Bundle.main.bundleIdentifier,
+              let path = app.bundleURL?.resolvingSymlinksInPath().path,
+              recentApps.first?.target != path else { return false }
+        let item = recentApps.first { $0.target == path }
+            ?? DockItem(name: app.localizedName ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent,
+                        kind: .application, target: path)
+        recentApps.removeAll { $0.target == path }
+        recentApps.insert(item, at: 0)
+        if recentApps.count > 30 { recentApps.removeLast() }
+        return true
+    }
+
     func reload() {
+        renderedArrangementMode = store.arranging
         pendingHide.values.forEach { $0.cancel() }
         pendingHide.removeAll()
         panels.values.forEach { $0.orderOut(nil) }
@@ -266,10 +293,16 @@ final class DockWindowManager {
         }
         contextHiddenItems = hiddenItems()
         let active = store.docks.filter(\.enabled).compactMap { dock -> DockConfiguration? in
-            guard let hidden = contextHiddenItems[dock.id] else { return dock }
             var displayed = dock
+            let hidden = contextHiddenItems[dock.id] ?? []
             displayed.items.removeAll { hidden.contains($0.id) }
-            return displayed.items.isEmpty ? nil : displayed
+            if !store.arranging && dock.recentAppCount > 0 {
+                let pinned = Set(dock.items.filter { $0.kind == .application }.map {
+                    URL(fileURLWithPath: $0.target).resolvingSymlinksInPath().path
+                })
+                displayed.items.append(contentsOf: recentApps.filter { !pinned.contains($0.target) }.prefix(dock.recentAppCount))
+            }
+            return displayed.items.isEmpty && !hidden.isEmpty ? nil : displayed
         }
         for dock in active {
             if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
@@ -354,7 +387,7 @@ final class DockWindowManager {
                   let frame = frames[instance],
                   let screenFrame = screenFrames[instance], let presentation = presentations[instance] else { continue }
             var timing = hoverTiming[instance] ?? DockHoverTiming()
-            let hovered = store.draggingItemID != nil || (store.arranging && store.selectedID == dock.id) || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
+            let hovered = !dock.automaticallyHides || store.draggingItemID != nil || (store.arranging && store.selectedID == dock.id) || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
                 edge: dock.edge, revealed: timing.visible, suspended: false,
                 mouseButtonDown: NSEvent.pressedMouseButtons != 0)
             let screen = NSScreen.screens.indices.contains(instance.screenIndex) ? NSScreen.screens[instance.screenIndex] : nil
@@ -362,7 +395,7 @@ final class DockWindowManager {
             let suppressed = store.presentationMode || (displayID.map { fullscreen.contains($0) } ?? false)
             if suppressed { presentation.folderOpen = false }
             let show = timing.update(hovered: hovered || (presentation.folderOpen && timing.visible), suspended: manuallyHidden.contains(dock.id) || suppressed, now: now,
-                                     revealDelay: dock.revealDelay, hideDelay: dock.hideDelay)
+                                     revealDelay: dock.automaticallyHides ? dock.revealDelay : 0, hideDelay: dock.hideDelay)
             hoverTiming[instance] = timing
             if show {
                 pendingHide.removeValue(forKey: instance)?.cancel()
