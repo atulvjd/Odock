@@ -299,12 +299,15 @@ struct SettingsView: View {
                 Text("Midnight").tag("midnight")
                 Text("Solid").tag("solid")
             }
-            Picker("Accent color", selection: $store.docks[index].accentName) {
-                ForEach(["violet", "blue", "cyan", "green", "orange", "pink", "white"], id: \.self) { name in
-                    Text(name.capitalized).tag(name)
+            if #available(macOS 26.0, *), DockSurface.isLiquidGlass(store.docks[index].dockStyle) {
+                Toggle("Use macOS accent color", isOn: $store.docks[index].liquidGlassUsesSystemAccent)
+            } else {
+                Picker("Accent color", selection: $store.docks[index].accentName) {
+                    ForEach(["violet", "blue", "cyan", "green", "orange", "pink", "white"], id: \.self) { name in
+                        Text(name.capitalized).tag(name)
+                    }
                 }
             }
-            .disabled(DockSurface.isLiquidGlass(store.docks[index].dockStyle) && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26)
             HStack {
                 Text("Background opacity").font(.caption)
                 Slider(value: $store.docks[index].backgroundOpacity, in: 0.1...1, step: 0.05)
