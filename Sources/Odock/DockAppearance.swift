@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum DockAppearance {
@@ -16,12 +17,16 @@ enum DockAppearance {
 
 struct DockSurface: View {
     let dock: DockConfiguration
+    @ViewState private var systemAccent = NSColor.controlAccentColor
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: dock.cornerRadius, style: .continuous) }
     var body: some View {
         if #available(macOS 26.0, *), Self.isLiquidGlass(dock.dockStyle) {
             Color.clear
                 .glassEffect(glass, in: shape)
                 .opacity(dock.backgroundOpacity)
+                .onReceive(NotificationCenter.default.publisher(for: NSColor.systemColorsDidChangeNotification)) { _ in
+                    systemAccent = NSColor.controlAccentColor
+                }
         } else {
             classicSurface
                 .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.12 : 0.06)))
@@ -37,7 +42,8 @@ struct DockSurface: View {
     @available(macOS 26.0, *)
     private var glass: Glass {
         let material: Glass = dock.dockStyle == "liquidGlassClear" ? .clear : .regular
-        return material.interactive()
+        let tint = dock.liquidGlassUsesSystemAccent ? Color(nsColor: systemAccent).opacity(0.35) : nil
+        return material.tint(tint).interactive()
     }
 
     @ViewBuilder private var classicSurface: some View {
