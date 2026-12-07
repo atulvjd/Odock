@@ -149,6 +149,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var edgeGap: Double = 16
     var itemGap: Double = 8
     var dockStyle = "glass"
+    var liquidGlassUsesSystemAccent = false
     var accentName = "violet"
     var backgroundOpacity: Double = 1
     var cornerRadius: Double = 20
@@ -163,7 +164,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
-        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap, dockStyle, accentName, backgroundOpacity, cornerRadius, magnification, showRunningIndicators
+        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap, dockStyle, liquidGlassUsesSystemAccent, accentName, backgroundOpacity, cornerRadius, magnification, showRunningIndicators
     }
 
     init(from decoder: Decoder) throws {
@@ -180,6 +181,7 @@ extension DockConfiguration {
         gridColumns = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridColumns) ?? 0))
         gridRows = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridRows) ?? 0))
         dockStyle = try values.decodeIfPresent(String.self, forKey: .dockStyle) ?? "glass"
+        liquidGlassUsesSystemAccent = try values.decodeIfPresent(Bool.self, forKey: .liquidGlassUsesSystemAccent) ?? false
         accentName = try values.decodeIfPresent(String.self, forKey: .accentName) ?? "violet"
         backgroundOpacity = min(1, max(0.1, try values.decodeIfPresent(Double.self, forKey: .backgroundOpacity) ?? 1))
         cornerRadius = min(40, max(0, try values.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 20))
