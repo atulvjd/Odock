@@ -30,7 +30,7 @@ struct DockSurface: View {
         } else {
             classicSurface
                 .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.12 : 0.06)))
-                .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.05), DockAppearance.accent(dock.accentName).opacity(0.25)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                .overlay(shape.strokeBorder(.white.opacity(0.16), lineWidth: 1))
                 .opacity(dock.backgroundOpacity)
         }
     }
