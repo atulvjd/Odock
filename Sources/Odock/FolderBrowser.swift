@@ -7,6 +7,7 @@ struct FolderBrowser: View {
     @ViewState private var failure: String?
     let iconSize: CGFloat
     @ViewState private var hovered: String?
+    @AppStorage("folderBrowserUsesList") private var usesList = false
     init(path: String, iconSize: CGFloat) {
         self.iconSize = iconSize
         _directory = ViewState(initialValue: URL(fileURLWithPath: path))
@@ -15,7 +16,7 @@ struct FolderBrowser: View {
     private var cellWidth: CGFloat { iconSize + 42 }
     private var cellHeight: CGFloat { iconSize + 52 }
     private var gridHeight: CGFloat {
-        min(420, CGFloat(max(1, (entries.count + 3) / 3)) * (cellHeight + 8))
+        min(420, usesList ? CGFloat(max(1, entries.count)) * 40 : CGFloat(max(1, (entries.count + 2) / 3)) * (cellHeight + 8))
     }
 
     var body: some View {
@@ -27,15 +28,36 @@ struct FolderBrowser: View {
                 Text(directory.lastPathComponent.isEmpty ? "/" : directory.lastPathComponent)
                     .font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-                Color.clear.frame(width: 24, height: 24)
+                Button { usesList.toggle() } label: {
+                    Image(systemName: usesList ? "square.grid.2x2" : "list.bullet").frame(width: 24, height: 24)
+                }.help(usesList ? "Show as grid" : "Show as list")
+                    .accessibilityLabel(usesList ? "Show as grid" : "Show as list")
+                Button { NSWorkspace.shared.open(directory) } label: {
+                    Image(systemName: "arrow.up.right.square").frame(width: 24, height: 24)
+                }.help("Open in Finder").accessibilityLabel("Open in Finder")
             }
             if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).padding() }
+            if !entries.isEmpty {
             ScrollView {
+                if usesList {
+                    LazyVStack(spacing: 4) {
+                        ForEach(entries, id: \.path) { url in
+                            Button { open(url) } label: {
+                                HStack(spacing: 10) {
+                                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                                        .resizable().scaledToFit().frame(width: 24, height: 24)
+                                    Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                    Spacer(minLength: 0)
+                                }.padding(.horizontal, 8).frame(height: 36).contentShape(Rectangle())
+                                    .background(hovered == url.path ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                            }.buttonStyle(.plain).onHover { hovered = $0 ? url.path : nil }
+                        }
+                    }
+                } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(cellWidth), spacing: 4), count: 3), spacing: 8) {
                     ForEach(entries, id: \.path) { url in
                         Button {
-                            if Self.browsable(url) { directory = url }
-                            else if !NSWorkspace.shared.open(url) { failure = "Could not open \(url.lastPathComponent)." }
+                            open(url)
                         } label: {
                             tile(name: url.lastPathComponent, key: url.path) {
                                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
@@ -43,14 +65,11 @@ struct FolderBrowser: View {
                             }
                         }.buttonStyle(.plain).help(url.lastPathComponent)
                     }
-                    Button { NSWorkspace.shared.open(directory) } label: {
-                        tile(name: "Open in Finder", key: "finder") {
-                            Image(systemName: "arrowshape.turn.up.right.circle")
-                                .resizable().scaledToFit().foregroundStyle(.secondary).padding(3)
-                        }
-                    }.buttonStyle(.plain)
+
+                }
                 }
             }.frame(height: gridHeight)
+            }
             if entries.isEmpty && failure == nil {
                 Text("This folder is empty").font(.caption).foregroundStyle(.secondary)
             }
@@ -66,6 +85,11 @@ struct FolderBrowser: View {
                 failure = nil
             } catch { entries = []; failure = error.localizedDescription }
         }
+    }
+
+    private func open(_ url: URL) {
+        if Self.browsable(url) { directory = url }
+        else if !NSWorkspace.shared.open(url) { failure = "Could not open \(url.lastPathComponent)." }
     }
 
     private func tile<Icon: View>(name: String, key: String, @ViewBuilder icon: () -> Icon) -> some View {
