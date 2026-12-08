@@ -10,6 +10,7 @@ struct SettingsView: View {
     @ViewState private var showingUpdates = false
     @ViewState private var section = "Items"
     @ViewState private var showingGeneral = false
+    @ViewState private var itemQuery = ""
 
     private var selectedIndex: Int? { store.docks.firstIndex { $0.id == store.selectedID } }
 
@@ -139,8 +140,12 @@ struct SettingsView: View {
 
     private func dockDetail(_ index: Int) -> some View {
         let dock = store.docks[index]
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+        let query = itemQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let visibleItems = dock.items.enumerated().filter { _, item in
+            query.isEmpty || [item.name, item.kind.title, item.target].contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+        return VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(dock.name).font(.system(size: 29, weight: .semibold))
@@ -149,14 +154,19 @@ struct SettingsView: View {
                     Spacer()
                     Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
                 }
-                ModernDockPreview(dock: dock)
                 HStack(spacing: 16) {
                     Picker("Dock settings", selection: $section) {
                         ForEach(["Items", "Layout", "Appearance", "Behavior"], id: \.self) { Text($0).tag($0) }
                     }.pickerStyle(.segmented).labelsHidden().controlSize(.large)
                     if section == "Items" { Toggle("Arrange", isOn: $store.arranging).toggleStyle(.switch).fixedSize() }
                 }
-                Divider().opacity(0.5)
+            }.padding(.horizontal, 28).padding(.vertical, 20)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                if section == "Layout" || section == "Appearance" {
+                    ModernDockPreview(dock: dock)
+                }
                 if section == "Layout" {
                 VStack(alignment: .leading, spacing: 16) {
                     sectionTitle("PLACEMENT", subtitle: "Give this dock a home.")
@@ -248,49 +258,71 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        sectionTitle("Your collection", subtitle: "Drop apps, folders, or links here to add them.")
+                        Text("Dock items").font(.headline)
                         Spacer()
-                        Button("Widget gallery") { gallery = true }
-                        Button { editingItem = DockItem(name: "", kind: .application, target: "") } label: {
-                            Label("Add item", systemImage: "plus")
-                        }.buttonStyle(.borderedProminent)
+                        Menu {
+                            Button("New item…") { editingItem = DockItem(name: "", kind: .application, target: "") }
+                            Button("Widget gallery…") { gallery = true }
+                        } label: { Label("Add item", systemImage: "plus") }
+                        .fixedSize()
+                    }
+                    if !dock.items.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("Find an item", text: $itemQuery).textFieldStyle(.plain)
+                            if !itemQuery.isEmpty {
+                                Button { itemQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                    .buttonStyle(.plain).accessibilityLabel("Clear item search")
+                            }
+                        }
+                        .padding(9)
+                        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                     }
                     if dock.items.isEmpty {
                         VStack(spacing: 8) {
                             Image(systemName: "square.dashed").font(.largeTitle).foregroundStyle(.tertiary)
                             Text("Start with something you open every day.").foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity).padding(28)
+                    } else if visibleItems.isEmpty {
+                        Text("No matching items").foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity).padding(24)
                     } else {
-                        VStack(spacing: 0) {
-                            ForEach(Array(dock.items.enumerated()), id: \.element.id) { itemIndex, item in
+                        LazyVStack(spacing: 0) {
+                            ForEach(visibleItems, id: \.element.id) { itemIndex, item in
                                 HStack(spacing: 12) {
-                                    ItemIcon(item: item, size: 34)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(item.name).fontWeight(.medium)
-                                        Text(item.kind == .shortcut ? item.keyLabel : item.target)
-                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                    ItemIcon(item: item, size: 28)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.name.isEmpty ? item.kind.title : item.name).fontWeight(.medium)
+                                        Text(item.kind == .shortcut ? item.keyLabel : item.kind.title)
+                                            .font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Button { store.docks[index].items.swapAt(itemIndex, itemIndex - 1) } label: { Image(systemName: "chevron.up") }
-                                        .disabled(itemIndex == 0).help("Move earlier")
-                                    Button { store.docks[index].items.swapAt(itemIndex, itemIndex + 1) } label: { Image(systemName: "chevron.down") }
-                                        .disabled(itemIndex == dock.items.count - 1).help("Move later")
-                                    Button { editingItem = item } label: { Image(systemName: "pencil") }.help("Edit item")
-                                    Button { store.docks[index].items.removeAll { $0.id == item.id } } label: { Image(systemName: "minus.circle") }.help("Remove item")
-                                }.buttonStyle(.borderless).padding(.vertical, 12)
-                                if itemIndex < dock.items.count - 1 { Divider() }
+                                    Button { editingItem = item } label: { Image(systemName: "pencil").frame(width: 24, height: 24) }
+                                        .help("Edit item").accessibilityLabel("Edit item")
+                                    Menu {
+                                        Button("Move earlier") { store.docks[index].items.swapAt(itemIndex, itemIndex - 1) }
+                                            .disabled(itemIndex == 0)
+                                        Button("Move later") { store.docks[index].items.swapAt(itemIndex, itemIndex + 1) }
+                                            .disabled(itemIndex == dock.items.count - 1)
+                                        Divider()
+                                        Button("Remove item", role: .destructive) { store.docks[index].items.removeAll { $0.id == item.id } }
+                                    } label: { Image(systemName: "ellipsis.circle").frame(width: 24, height: 24) }
+                                    .menuIndicator(.hidden).fixedSize().accessibilityLabel("Item actions")
+                                }.buttonStyle(.borderless).padding(.vertical, 8)
+                                if item.id != visibleItems.last?.element.id { Divider() }
                             }
                         }
                     }
                 }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
                 }
-                HStack {
-                    Label("Changes save automatically", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
+                if section == "Behavior" {
                     Button("Delete dock", role: .destructive) { confirmDelete = true }.buttonStyle(.borderless)
                 }
-            }.padding(32)
-        }.background(LinearGradient(colors: [DockTheme.canvas, Color(red: 0.07, green: 0.065, blue: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                }.padding(.horizontal, 28).padding(.vertical, 20)
+            }.id(section)
+        }
+        .onChange(of: dock.id) { _, _ in itemQuery = "" }
+        .background(DockTheme.canvas)
     }
 
     private func appearanceControls(_ index: Int) -> some View {
@@ -344,20 +376,22 @@ struct SettingsView: View {
             }
             Text("Recent apps appear after your pinned items during this Odock session.")
                 .font(.caption).foregroundStyle(.secondary)
-            Picker("Animation", selection: $store.docks[index].animationStyle) {
-                ForEach(DockAnimationStyle.allCases) { style in Text(style.title).tag(style) }
-            }.pickerStyle(.segmented)
-            timingSlider("Reveal delay", subtitle: "How long to stay at the screen edge before revealing.",
-                         value: $store.docks[index].revealDelay, range: 0...1.5)
-                .disabled(!store.docks[index].automaticallyHides)
-            timingSlider("Animation duration", subtitle: "Shorter is faster. Longer is a gentler rise.",
-                         value: $store.docks[index].animationDuration, range: 0.1...1.2)
-                .disabled(store.docks[index].animationStyle == .instant)
-            timingSlider("Hide delay", subtitle: "How long to wait after your pointer leaves.",
-                         value: $store.docks[index].hideDelay, range: 0...1)
-                .disabled(!store.docks[index].automaticallyHides)
-            Text("Slides in from the selected edge. Changes apply immediately and save automatically.")
-                .font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("Animation and timing") {
+                VStack(alignment: .leading, spacing: 14) {
+                    Picker("Animation", selection: $store.docks[index].animationStyle) {
+                        ForEach(DockAnimationStyle.allCases) { style in Text(style.title).tag(style) }
+                    }.pickerStyle(.segmented)
+                    timingSlider("Reveal delay", subtitle: "How long to stay at the screen edge before revealing.",
+                                 value: $store.docks[index].revealDelay, range: 0...1.5)
+                        .disabled(!store.docks[index].automaticallyHides)
+                    timingSlider("Animation duration", subtitle: "Shorter is faster. Longer is a gentler rise.",
+                                 value: $store.docks[index].animationDuration, range: 0.1...1.2)
+                        .disabled(store.docks[index].animationStyle == .instant)
+                    timingSlider("Hide delay", subtitle: "How long to wait after your pointer leaves.",
+                                 value: $store.docks[index].hideDelay, range: 0...1)
+                        .disabled(!store.docks[index].automaticallyHides)
+                }.padding(.top, 10)
+            }
         }.padding(20).background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.06)))
     }
 
@@ -443,11 +477,12 @@ struct ItemEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Add to your dock").font(.title2.bold())
-                    Text("Choose an app, a destination, or a live widget.").foregroundStyle(.secondary)
                 }
                 Spacer()
                 ItemIcon(item: item, size: 44)
@@ -580,6 +615,8 @@ struct ItemEditor: View {
                     }
                 }
             }
+                }.padding(24)
+            }.frame(maxHeight: 510)
             Divider()
             HStack {
                 Spacer()
@@ -590,8 +627,8 @@ struct ItemEditor: View {
                     if item.kind == .separator && item.name.isEmpty { item.categoryCollapsed = false }
                     save(item); dismiss()
                 }.buttonStyle(.borderedProminent).disabled(!valid).keyboardShortcut(.defaultAction)
-            }
-        }.padding(28).frame(width: 540).tint(DockTheme.accent)
+            }.padding(.horizontal, 24).padding(.vertical, 14)
+        }.frame(width: 540).tint(DockTheme.accent)
     }
 
     private func browse() {
