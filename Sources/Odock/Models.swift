@@ -20,10 +20,13 @@ enum Edge: String, Codable, CaseIterable, Identifiable {
 }
 
 enum ActionKind: String, Codable, CaseIterable, Identifiable {
-    case application, website, file, shortcut, widget, systemControl, separator, smartFolder
+    case application, website, file, shortcut, widget, systemControl, separator, smartFolder, macShortcut, launchGroup, spacer
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .macShortcut: return "macOS Shortcut"
+        case .launchGroup: return "Launch group"
+        case .spacer: return "Spacer"
         case .application: return "Application"
         case .website: return "Website"
         case .file: return "File or folder"
@@ -36,6 +39,9 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
+        case .macShortcut: return "arrow.trianglehead.2.clockwise.rotate.90"
+        case .launchGroup: return "square.stack.3d.up.fill"
+        case .spacer: return "arrow.left.and.right"
         case .application: return "app.fill"
         case .website: return "globe"
         case .file: return "folder.fill"
@@ -358,6 +364,34 @@ final class DockStore: ObservableObject {
 
     func run(_ item: DockItem) {
         guard item.kind != .separator && item.kind != .widget && item.kind != .systemControl else { return }
+        if item.kind == .spacer { return }
+        if item.kind == .macShortcut {
+            var components = URLComponents()
+            components.scheme = "shortcuts"
+            components.host = "run-shortcut"
+            components.queryItems = [URLQueryItem(name: "name", value: item.target)]
+            guard let url = components.url, NSWorkspace.shared.open(url) else {
+                error = "Could not open Shortcuts."
+                return
+            }
+            return
+        }
+        if item.kind == .launchGroup {
+            let destinations = item.target.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            var failed: [String] = []
+            for destination in destinations {
+                let url = destination.hasPrefix("/") || destination.hasPrefix("~")
+                    ? URL(fileURLWithPath: NSString(string: destination).expandingTildeInPath)
+                    : URL(string: destination)
+                guard let url, url.isFileURL || ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
+                    failed.append(destination)
+                    continue
+                }
+                if !NSWorkspace.shared.open(url) { failed.append(destination) }
+            }
+            if !failed.isEmpty { error = "Could not open: " + failed.joined(separator: ", ") }
+            return
+        }
         if item.kind == .shortcut {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             guard AXIsProcessTrustedWithOptions(options) else {
