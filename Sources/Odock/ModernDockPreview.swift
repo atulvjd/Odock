@@ -72,7 +72,8 @@ struct ModernDockPreview: View {
     }
 
     @ViewBuilder private func preview(_ item: DockItem) -> some View {
-        if item.kind == .separator && item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if item.kind == .spacer { Color.clear }
+        else if item.kind == .separator && item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             DockDivider(verticalDock: dock.edge.vertical)
         } else if item.kind == .separator {
             VStack(spacing: 4) {
