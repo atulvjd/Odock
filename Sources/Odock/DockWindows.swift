@@ -67,7 +67,9 @@ struct DockStrip: View {
         ForEach(dock.items) { item in
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             Group {
-            if item.kind == .separator && item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if item.kind == .spacer {
+                Color.clear.contentShape(Rectangle()).accessibilityHidden(true)
+            } else if item.kind == .separator && item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 DockDivider(verticalDock: dock.edge.vertical)
             } else if item.kind == .separator {
                 Button { store.toggleCategory(item.id, dockID: dock.id) } label: {
