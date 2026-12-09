@@ -7,6 +7,7 @@ struct SettingsView: View {
     @ViewState private var editingItem: DockItem? = nil
     @ViewState private var confirmDelete = false
     @ViewState private var gallery = false
+    @ViewState private var library = false
     @ViewState private var showingUpdates = false
     @ViewState private var section = "Items"
     @ViewState private var showingGeneral = false
@@ -96,6 +97,9 @@ struct SettingsView: View {
         .tint(DockTheme.accent)
         .preferredColorScheme(.dark)
         .frame(minWidth: 900, minHeight: 680)
+        .sheet(isPresented: $library) {
+            if let id = store.selectedID { DockLibraryView(store: store, dockID: id) }
+        }
         .sheet(isPresented: $gallery) {
             WidgetGallery { item in
                 guard let index = selectedIndex else { return }
@@ -261,6 +265,7 @@ struct SettingsView: View {
                         Text("Dock items").font(.headline)
                         Spacer()
                         Menu {
+                            Button("Browse library…") { library = true }
                             Button("New item…") { editingItem = DockItem(name: "", kind: .application, target: "") }
                             Button("Widget gallery…") { gallery = true }
                         } label: { Label("Add item", systemImage: "plus") }
@@ -300,6 +305,12 @@ struct SettingsView: View {
                                     Button { editingItem = item } label: { Image(systemName: "pencil").frame(width: 24, height: 24) }
                                         .help("Edit item").accessibilityLabel("Edit item")
                                     Menu {
+                                        Button("Duplicate") {
+                                            var copy = item
+                                            copy.id = UUID()
+                                            copy.name = item.name + " copy"
+                                            store.docks[index].items.insert(copy, at: itemIndex + 1)
+                                        }
                                         Button("Move earlier") { store.docks[index].items.swapAt(itemIndex, itemIndex - 1) }
                                             .disabled(itemIndex == 0)
                                         Button("Move later") { store.docks[index].items.swapAt(itemIndex, itemIndex + 1) }
@@ -458,7 +469,14 @@ struct ItemEditor: View {
     @ViewState private var recording = false
 
     private var valid: Bool {
-        if item.kind == .separator { return true }
+        if item.kind == .separator || item.kind == .spacer { return true }
+        if item.kind == .macShortcut { return !item.name.isEmpty && !item.target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if item.kind == .launchGroup {
+            let targets = item.target.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            return !item.name.isEmpty && !targets.isEmpty && targets.allSatisfy {
+                $0.hasPrefix("/") || $0.hasPrefix("~") || ["https", "http"].contains(URL(string: $0)?.scheme?.lowercased() ?? "")
+            }
+        }
         guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         if item.kind == .smartFolder {
             guard item.smartFolderMode == .filter else { return true }
@@ -492,6 +510,7 @@ struct ItemEditor: View {
             }.pickerStyle(.menu).onChange(of: item.kind) { _, kind in
                 recording = false
                 item.target = kind == .widget ? DockWidget.clock.rawValue : ""
+                if kind == .spacer { item.name = "Spacer" }
                 if kind == .separator { item.name = ""; item.categoryCollapsed = false }
                 if kind == .smartFolder && item.name.isEmpty { item.name = "Smart Folder" }
                 if kind == .systemControl { item.target = SystemControlKind.controls.rawValue; item.name = "System controls" }
@@ -535,7 +554,21 @@ struct ItemEditor: View {
                     }
                 }
             }
-            if item.kind == .separator {
+            if item.kind == .macShortcut {
+                TextField("Exact shortcut name", text: $item.target)
+                Button("Open Shortcuts") { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Shortcuts.app")) }
+            } else if item.kind == .launchGroup {
+                Text("One website URL, app path, file, or folder per line").font(.caption).foregroundStyle(.secondary)
+                TextEditor(text: $item.target).font(.body.monospaced()).frame(height: 110)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(.secondary.opacity(0.25)))
+            } else if item.kind == .spacer {
+                Picker("Width", selection: Binding(get: { item.columnSpan ?? 1 }, set: { item.columnSpan = $0 })) {
+                    ForEach(1...4, id: \.self) { Text("\($0) cells").tag($0) }
+                }
+                Picker("Height", selection: Binding(get: { item.rowSpan ?? 1 }, set: { item.rowSpan = $0 })) {
+                    ForEach(1...4, id: \.self) { Text("\($0) cells").tag($0) }
+                }
+            } else if item.kind == .separator {
                 Toggle("Category collapsed", isOn: Binding(get: { item.categoryCollapsed ?? false }, set: { item.categoryCollapsed = $0 }))
                 .disabled(item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Text("Leave the name empty for a plain divider.").font(.caption).foregroundStyle(.secondary)
