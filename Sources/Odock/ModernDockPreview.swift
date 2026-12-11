@@ -14,8 +14,8 @@ struct ModernDockPreview: View {
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
             GeometryReader { stage in
-                let width = min(stage.size.width - 16, grid.contentSize.width + 20)
-                let height = min(stage.size.height - 16, grid.contentSize.height + 20)
+                let width = min(stage.size.width - 16, grid.contentSize.width + 2 * grid.surfacePadding)
+                let height = min(stage.size.height - 16, grid.contentSize.height + 2 * grid.surfacePadding)
                 ScrollView([.horizontal, .vertical]) {
                     tiles(grid)
                 }
@@ -68,7 +68,7 @@ struct ModernDockPreview: View {
             }
         }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
-        .padding(10)
+        .padding(grid.surfacePadding)
     }
 
     @ViewBuilder private func preview(_ item: DockItem) -> some View {
