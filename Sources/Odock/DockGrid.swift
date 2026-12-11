@@ -11,13 +11,15 @@ struct DockGrid {
     let columns: Int
     let rows: Int
     let visibleRows: Int
+    let surfacePadding: CGFloat
     let gap: CGFloat
     let unit: CGFloat
     let placements: [Placement]
     var contentSize: CGSize { CGSize(width: CGFloat(columns) * unit - gap, height: CGFloat(rows) * unit - gap) }
-    var panelSize: CGSize { CGSize(width: CGFloat(columns) * unit - gap + 32, height: CGFloat(visibleRows) * unit - gap + 32) }
+    var panelSize: CGSize { CGSize(width: CGFloat(columns) * unit - gap + 2 * surfacePadding + 12, height: CGFloat(visibleRows) * unit - gap + 2 * surfacePadding + 12) }
 
     init(_ dock: DockConfiguration) {
+        surfacePadding = dock.surfacePadding ?? 10
         gap = dock.itemGap
         unit = dock.iconSize + 4 + dock.itemGap
         var collapsed = false
