@@ -223,7 +223,7 @@ struct SettingsView: View {
                         Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
                         Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
                     }
-                    Text("Grid cells follow icon size. Extra rows scroll when items exceed the selected grid.").font(.caption).foregroundStyle(.secondary)
+                    Text("Grid cells follow icon size. The dock scales to fit your screen when needed.").font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 20) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
