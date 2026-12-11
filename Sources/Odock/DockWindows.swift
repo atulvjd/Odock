@@ -175,10 +175,12 @@ struct AnimatedDockStrip: View {
 
     var body: some View {
         let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: size)
-        ScrollView([.horizontal, .vertical], showsIndicators: true) {
-            DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 })
-        }
-        .frame(width: size.width, height: size.height)
+        let naturalSize = DockGrid(dock).panelSize
+        let scale = min(1, size.width / max(naturalSize.width, 1), size.height / max(naturalSize.height, 1))
+        DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 })
+            .frame(width: naturalSize.width, height: naturalSize.height)
+            .scaleEffect(scale)
+            .frame(width: size.width, height: size.height)
         .offset(x: !presentation.revealed && animates ? hidden.width : 0,
                 y: !presentation.revealed && animates ? hidden.height : 0)
         .opacity(!presentation.revealed && dock.animationStyle == .slideAndFade && animates ? 0 : 1)
