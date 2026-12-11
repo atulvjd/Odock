@@ -370,6 +370,52 @@ struct SettingsView: View {
                 Slider(value: $store.docks[index].magnification, in: 1...1.5, step: 0.05)
                 Text(store.docks[index].magnification.formatted(.number.precision(.fractionLength(2))) + "×").font(.caption.monospacedDigit())
             }
+            DisclosureGroup("Icon and indicator details") {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Surface padding")
+                        Slider(value: Binding(get: { store.docks[index].surfacePadding ?? 10 }, set: { store.docks[index].surfacePadding = $0 }), in: 4...24, step: 1)
+                        Text("\(Int(store.docks[index].surfacePadding ?? 10)) pt").monospacedDigit()
+                    }
+                    Picker("Appearance", selection: Binding(get: { store.docks[index].colorMode ?? "default" }, set: { store.docks[index].colorMode = $0 })) {
+                        Text("Theme default").tag("default")
+                        Text("Follow system").tag("system")
+                        Text("Light").tag("light")
+                        Text("Dark").tag("dark")
+                    }
+                    Picker("System control tiles", selection: Binding(get: { store.docks[index].controlTileStyle ?? "soft" }, set: { store.docks[index].controlTileStyle = $0 })) {
+                        Text("Soft").tag("soft")
+                        Text("Outline").tag("outline")
+                        Text("Icons only").tag("bare")
+                    }
+                    Toggle("Highlight hovered icons", isOn: Binding(get: { store.docks[index].hoverHighlight ?? false }, set: { store.docks[index].hoverHighlight = $0 }))
+                    if store.docks[index].hoverHighlight == true {
+                        HStack {
+                            Text("Hover strength")
+                            Slider(value: Binding(get: { store.docks[index].hoverHighlightStrength ?? 0.09 }, set: { store.docks[index].hoverHighlightStrength = $0 }), in: 0...0.3, step: 0.01)
+                            Text("\(Int((store.docks[index].hoverHighlightStrength ?? 0.09) * 100))%").monospacedDigit()
+                        }
+                    }
+                    if (store.docks[index].controlTileStyle ?? "soft") == "soft" {
+                        HStack {
+                            Text("Control tile contrast")
+                            Slider(value: Binding(get: { store.docks[index].controlTileOpacity ?? 0.045 }, set: { store.docks[index].controlTileOpacity = $0 }), in: 0...0.3, step: 0.005)
+                            Text("\(Int((store.docks[index].controlTileOpacity ?? 0.045) * 100))%").monospacedDigit()
+                        }
+                    }
+                    Picker("Running indicator", selection: Binding(get: { store.docks[index].indicatorStyle ?? "pill" }, set: { store.docks[index].indicatorStyle = $0 })) {
+                        Text("Pill").tag("pill")
+                        Text("Dot").tag("dot")
+                        Text("Line").tag("line")
+                    }
+                    HStack {
+                        Text("Indicator size")
+                        Slider(value: Binding(get: { store.docks[index].indicatorScale ?? 1 }, set: { store.docks[index].indicatorScale = $0 }), in: 0.5...2, step: 0.1)
+                        Text((store.docks[index].indicatorScale ?? 1).formatted(.number.precision(.fractionLength(1))) + "×").monospacedDigit()
+                    }
+                    Toggle("Use accent for running indicators", isOn: Binding(get: { store.docks[index].indicatorUsesAccent ?? false }, set: { store.docks[index].indicatorUsesAccent = $0 }))
+                }.padding(.top, 10)
+            }
             Toggle("Show running-app indicators", isOn: $store.docks[index].showRunningIndicators)
             Text("Right-click a running app for its windows, Hide, and Quit. Liquid Glass uses the native material on macOS 26 and later. Clear shows more of the background. Earlier versions use frosted glass.")
                 .font(.caption).foregroundStyle(.secondary)
