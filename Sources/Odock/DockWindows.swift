@@ -22,7 +22,7 @@ struct DockStrip: View {
         let grid = DockGrid(dock)
         ZStack(alignment: .topLeading) { contents }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
-        .padding(10)
+        .padding(grid.surfacePadding)
         .background(DockSurface(dock: dock))
         .padding(6)
         .dropDestination(for: URL.self) { urls, _ in
@@ -58,6 +58,9 @@ struct DockStrip: View {
     }
 
     private var dockColorScheme: ColorScheme {
+        if dock.colorMode == "light" { return .light }
+        if dock.colorMode == "dark" { return .dark }
+        if dock.colorMode == "system" { return systemColorScheme }
         if #available(macOS 26.0, *), DockSurface.isLiquidGlass(dock.dockStyle) { return systemColorScheme }
         return .dark
     }
@@ -89,7 +92,7 @@ struct DockStrip: View {
             } else if item.kind == .widget {
                 WidgetStackTile(item: item, size: dock.iconSize, dimensions: CGSize(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap), opened: folderChanged)
             } else if item.kind == .systemControl {
-                SystemControlTile(item: item, size: dock.iconSize, opened: folderChanged)
+                SystemControlTile(item: item, size: dock.iconSize, tileStyle: dock.controlTileStyle ?? "soft", tileOpacity: dock.controlTileOpacity ?? 0.045, opened: folderChanged)
             } else if item.kind == .application {
                 ApplicationDockItem(item: item, dock: dock, store: store, opened: folderChanged)
             } else {
