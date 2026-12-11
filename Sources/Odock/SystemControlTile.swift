@@ -52,13 +52,16 @@ struct SystemControlTile: View {
     let size: CGFloat
     var opened: (Bool) -> Void
     @ViewState private var showing = false
+    @ViewState private var hovered = false
     private var kind: SystemControlKind { SystemControlKind(rawValue: item.target) ?? .controls }
     var body: some View {
         Button { showing.toggle() } label: {
-            Image(systemName: kind.symbol).font(.system(size: size * 0.48))
+            Image(systemName: kind.symbol).font(.system(size: size * 0.39))
                 .frame(width: size + 4, height: size + 4)
-                .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: min(14, size / 4)))
+                .background(.primary.opacity(hovered || showing ? 0.12 : 0.045), in: RoundedRectangle(cornerRadius: min(14, size / 4)))
+                .overlay(RoundedRectangle(cornerRadius: min(14, size / 4)).strokeBorder(.primary.opacity(0.06)))
         }.buttonStyle(.plain)
+        .onHover { hovered = $0 }
         .popover(isPresented: $showing) {
             if kind == .wifi { WiFiPanel() }
             else { SystemControlPanel(kind: kind) }
