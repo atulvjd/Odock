@@ -31,7 +31,17 @@ struct HoverName: NSViewRepresentable {
             let cursor = NSEvent.mouseLocation
             let screen = NSScreen.screens.first { $0.frame.contains(cursor) } ?? NSScreen.main
             let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: size)
-            var origin = NSPoint(x: cursor.x - size.width / 2, y: cursor.y - 42)
+            let anchor = window?.convertToScreen(convert(bounds, to: nil)) ?? NSRect(origin: cursor, size: .zero)
+            let leftRoom = anchor.minX - visible.minX
+            let rightRoom = visible.maxX - anchor.maxX
+            var origin: NSPoint
+            if anchor.midX > visible.midX && leftRoom >= size.width + 10 {
+                origin = NSPoint(x: anchor.minX - size.width - 10, y: anchor.midY - size.height / 2)
+            } else if rightRoom >= size.width + 10 {
+                origin = NSPoint(x: anchor.maxX + 10, y: anchor.midY - size.height / 2)
+            } else {
+                origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.maxY + 10)
+            }
             origin.x = min(max(origin.x, visible.minX + 4), visible.maxX - size.width - 4)
             origin.y = min(max(origin.y, visible.minY + 4), visible.maxY - size.height - 4)
             let panel = NSPanel(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
