@@ -17,7 +17,7 @@ struct DockIconFace: View {
         ItemIcon(item: item, size: dock.iconSize)
             .scaleEffect(hovered && !reduceMotion ? dock.magnification : 1)
             .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
-            .background(.primary.opacity(hovered ? 0.09 : 0), in: RoundedRectangle(cornerRadius: min(14, dock.iconSize / 4)))
+
             .contentShape(Rectangle())
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
     }
