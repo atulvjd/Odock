@@ -163,6 +163,15 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var automaticallyHides = true
     var animatesAppLaunch = true
     var recentAppCount = 0
+    var surfacePadding: Double? = nil
+    var hoverHighlightStrength: Double? = nil
+    var controlTileOpacity: Double? = nil
+    var indicatorScale: Double? = nil
+    var colorMode: String? = nil
+    var controlTileStyle: String? = nil
+    var hoverHighlight: Bool? = nil
+    var indicatorStyle: String? = nil
+    var indicatorUsesAccent: Bool? = nil
     var showRunningIndicators = true
     var animationStyle: DockAnimationStyle = .slide
     var revealDelay: Double = 0.2
@@ -174,6 +183,8 @@ extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
         case automaticallyHides, animatesAppLaunch, recentAppCount
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
+        case surfacePadding, hoverHighlightStrength, controlTileOpacity, indicatorScale
+        case colorMode, controlTileStyle, hoverHighlight, indicatorStyle, indicatorUsesAccent
         case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap, dockStyle, liquidGlassUsesSystemAccent, accentName, backgroundOpacity, cornerRadius, magnification, showRunningIndicators
     }
 
@@ -199,6 +210,15 @@ extension DockConfiguration {
         animatesAppLaunch = try values.decodeIfPresent(Bool.self, forKey: .animatesAppLaunch) ?? true
         recentAppCount = min(6, max(0, try values.decodeIfPresent(Int.self, forKey: .recentAppCount) ?? 0))
         magnification = min(1.5, max(1, try values.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.12))
+        surfacePadding = try values.decodeIfPresent(Double.self, forKey: .surfacePadding).map { min(24, max(4, $0)) }
+        hoverHighlightStrength = try values.decodeIfPresent(Double.self, forKey: .hoverHighlightStrength).map { min(0.3, max(0, $0)) }
+        controlTileOpacity = try values.decodeIfPresent(Double.self, forKey: .controlTileOpacity).map { min(0.3, max(0, $0)) }
+        indicatorScale = try values.decodeIfPresent(Double.self, forKey: .indicatorScale).map { min(2, max(0.5, $0)) }
+        colorMode = try values.decodeIfPresent(String.self, forKey: .colorMode)
+        controlTileStyle = try values.decodeIfPresent(String.self, forKey: .controlTileStyle)
+        hoverHighlight = try values.decodeIfPresent(Bool.self, forKey: .hoverHighlight)
+        indicatorStyle = try values.decodeIfPresent(String.self, forKey: .indicatorStyle)
+        indicatorUsesAccent = try values.decodeIfPresent(Bool.self, forKey: .indicatorUsesAccent)
         showRunningIndicators = try values.decodeIfPresent(Bool.self, forKey: .showRunningIndicators) ?? true
         itemGap = min(32, max(0, try values.decodeIfPresent(Double.self, forKey: .itemGap) ?? 8))
         autoArrange = try values.decodeIfPresent(Bool.self, forKey: .autoArrange) ?? false
