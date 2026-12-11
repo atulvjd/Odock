@@ -17,10 +17,11 @@ enum DockAppearance {
 
 struct DockSurface: View {
     let dock: DockConfiguration
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewState private var systemAccent = NSColor.controlAccentColor
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: dock.cornerRadius, style: .continuous) }
     var body: some View {
-        if #available(macOS 26.0, *), Self.isLiquidGlass(dock.dockStyle) {
+        if #available(macOS 26.0, *), Self.isLiquidGlass(dock.dockStyle), !reduceTransparency {
             Color.clear
                 .glassEffect(glass, in: shape)
                 .opacity(dock.backgroundOpacity)
@@ -29,7 +30,7 @@ struct DockSurface: View {
                 }
         } else {
             classicSurface
-                .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.12 : 0.06)))
+                .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.04 : 0.02)))
                 .overlay(shape.strokeBorder(.white.opacity(0.16), lineWidth: 1))
                 .opacity(dock.backgroundOpacity)
         }
@@ -47,10 +48,10 @@ struct DockSurface: View {
     }
 
     @ViewBuilder private var classicSurface: some View {
-        if dock.dockStyle == "solid" {
+        if reduceTransparency || dock.dockStyle == "solid" {
             shape.fill(Color(white: 0.10))
         } else if dock.dockStyle == "midnight" {
-            shape.fill(LinearGradient(colors: [Color(red: 0.09, green: 0.10, blue: 0.20), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.fill(LinearGradient(colors: [Color(white: 0.14), Color(white: 0.075)], startPoint: .topLeading, endPoint: .bottomTrailing))
         } else {
             shape.fill(.ultraThinMaterial)
         }
