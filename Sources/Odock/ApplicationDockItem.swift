@@ -60,7 +60,12 @@ struct ApplicationDockItem: View {
         }.buttonStyle(.plain)
         .overlay(alignment: .bottom) {
             if application != nil && dock.showRunningIndicators {
-                Capsule().fill(.primary.opacity(0.65)).frame(width: 6, height: 3).offset(y: 3).allowsHitTesting(false)
+                Capsule()
+                    .fill(dock.indicatorUsesAccent == true ? DockAppearance.accent(dock.accentName) : Color.primary.opacity(0.65))
+                    .frame(width: dock.indicatorStyle == "dot" ? 4 : dock.indicatorStyle == "line" ? 14 : 6,
+                           height: dock.indicatorStyle == "dot" ? 4 : 3)
+                    .scaleEffect(dock.indicatorScale ?? 1)
+                    .offset(y: 3).allowsHitTesting(false)
             }
         }
         .onHover { hovered = $0 }
