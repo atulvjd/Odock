@@ -60,6 +60,6 @@ struct DockGrid {
         }
         placements = result
         rows = lastRow
-        visibleRows = dock.gridRows == 0 ? rows : max(rows, dock.gridRows)
+        visibleRows = rows
     }
 }
