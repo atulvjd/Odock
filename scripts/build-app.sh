@@ -16,8 +16,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.odock.app</string>
 <key>CFBundleExecutable</key><string>Odock</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.28.0</string>
-<key>CFBundleVersion</key><string>39</string>
+<key>CFBundleShortVersionString</key><string>1.29.0</string>
+<key>CFBundleVersion</key><string>40</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Odock shows your upcoming calendar events in a dock widget.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>Odock displays reminders and lets you complete tasks from the dock.</string>
 <key>NSLocationUsageDescription</key><string>Odock uses location permission to discover nearby Wi-Fi network names.</string>
