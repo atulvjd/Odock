@@ -223,7 +223,7 @@ struct SettingsView: View {
                         Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
                         Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
                     }
-                    Text("Docks expand with their items. Vertical docks add columns when needed to fit.").font(.caption).foregroundStyle(.secondary)
+                    Text("Docks use the selected columns and grow with their items.").font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 20) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
