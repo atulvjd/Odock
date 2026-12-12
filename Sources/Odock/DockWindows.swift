@@ -175,12 +175,8 @@ struct AnimatedDockStrip: View {
 
     var body: some View {
         let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: size)
-        let naturalSize = DockGrid(dock).panelSize
-        let scale = min(1, size.width / max(naturalSize.width, 1), size.height / max(naturalSize.height, 1))
         DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 })
-            .frame(width: naturalSize.width, height: naturalSize.height)
-            .scaleEffect(scale)
-            .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: size.height)
         .offset(x: !presentation.revealed && animates ? hidden.width : 0,
                 y: !presentation.revealed && animates ? hidden.height : 0)
         .opacity(!presentation.revealed && dock.animationStyle == .slideAndFade && animates ? 0 : 1)
@@ -339,8 +335,21 @@ final class DockWindowManager {
             let screen = screens[screenIndex]
             let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
             let available = dock.edge.vertical ? screen.visibleFrame.height : screen.visibleFrame.width
+            let share = max(60, available / CGFloat(siblings.count) - 12)
+            func fitted(_ value: DockConfiguration) -> DockConfiguration {
+                var result = value
+                let preferred = DockGrid(value).columns
+                if value.edge.vertical {
+                    for columns in preferred...max(preferred, 12) {
+                        result.gridColumns = columns
+                        if DockGrid(result).panelSize.height <= share { return result }
+                    }
+                }
+                return result
+            }
+            let displayDock = fitted(dock)
             func length(_ value: DockConfiguration) -> CGFloat {
-                let dimensions = DockGrid(value).panelSize
+                let dimensions = DockGrid(fitted(value)).panelSize
                 return value.edge.vertical ? dimensions.height : dimensions.width
             }
             let total = siblings.reduce(CGFloat(0)) { $0 + min(length($1), available / CGFloat(siblings.count) - 12) } + CGFloat(max(0, siblings.count - 1)) * 8
@@ -349,7 +358,7 @@ final class DockWindowManager {
             let slots = DockEdgeArrangement.distribute(lengths: siblings.map(length), available: available, minimumGap: automatic?.edgeGap ?? 16)
             let slot = slots[siblings.firstIndex(where: { $0.id == dock.id }) ?? 0]
             let long = automatic != nil ? slot.length : max(60, min(length(dock), available / CGFloat(siblings.count) - 12))
-            let dimensions = DockGrid(dock).panelSize
+            let dimensions = DockGrid(displayDock).panelSize
             let short = min(dock.edge.vertical ? screen.visibleFrame.width : screen.visibleFrame.height,
                             dock.edge.vertical ? dimensions.width : dimensions.height)
             let rect = screen.visibleFrame
@@ -372,7 +381,7 @@ final class DockWindowManager {
             panel.hidesOnDeactivate = false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             let presentation = DockPresentationState()
-            let content = AnimatedDockStrip(dock: dock, store: store, size: frame.size,
+            let content = AnimatedDockStrip(dock: displayDock, store: store, size: frame.size,
                 reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
                 settings: { [weak self] in
                 self?.store.selectedID = dock.id
