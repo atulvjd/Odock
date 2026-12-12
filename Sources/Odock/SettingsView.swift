@@ -205,7 +205,7 @@ struct SettingsView: View {
                             }), in: 0...120, step: 4)
                             Text("\(Int(store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16)) px").font(.caption.monospacedDigit())
                         }
-                        Text("Uses this exact gap between docks and centers the group. Manual offsets are ignored; large docks scroll to fit.")
+                        Text("Uses this gap between docks and centers the group. Manual offsets are ignored.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     HStack {
@@ -223,7 +223,7 @@ struct SettingsView: View {
                         Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
                         Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
                     }
-                    Text("Grid cells follow icon size. The dock scales to fit your screen when needed.").font(.caption).foregroundStyle(.secondary)
+                    Text("Docks expand with their items. Vertical docks add columns when needed to fit.").font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 20) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
