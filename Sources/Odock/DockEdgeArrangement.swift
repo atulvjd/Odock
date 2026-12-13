@@ -6,8 +6,13 @@ enum DockEdgeArrangement {
         guard !lengths.isEmpty, available > 0 else { return [] }
         let count = CGFloat(lengths.count)
         let gap = min(max(0, minimumGap), max(0, (available - count) / max(1, count - 1)))
-        let limit = max(1, (available - gap * max(0, count - 1)) / count)
-        let fitted = lengths.map { min(max(1, $0), limit) }
+        var remaining = available - gap * max(0, count - 1)
+        var fitted = Array(repeating: CGFloat.zero, count: lengths.count)
+        for (rank, index) in lengths.indices.sorted(by: { lengths[$0] < lengths[$1] }).enumerated() {
+            let share = remaining / CGFloat(lengths.count - rank)
+            fitted[index] = min(max(1, lengths[index]), share)
+            remaining -= fitted[index]
+        }
         var cursor = max(0, (available - fitted.reduce(0, +) - gap * max(0, count - 1)) / 2)
         return fitted.map { length in
             let slot = Slot(origin: cursor, length: length)
