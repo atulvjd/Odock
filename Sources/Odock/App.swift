@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct OdockApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    var body: some Scene { Settings { SettingsView(store: delegate.store) } }
+    var body: some Scene { Settings { SettingsView(store: delegate.store, openSearch: delegate.showSearch) } }
 }
 
 @MainActor
@@ -19,6 +19,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        if let bundleID = Bundle.main.bundleIdentifier {
+            let current = NSRunningApplication.current
+            if let existing = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first(where: { app in
+                guard app.processIdentifier != current.processIdentifier, !app.isTerminated else { return false }
+                if let otherStart = app.launchDate, let thisStart = current.launchDate, otherStart != thisStart {
+                    return otherStart < thisStart
+                }
+                return app.processIdentifier < current.processIdentifier
+            }) {
+                existing.activate(options: [])
+                NSApp.terminate(nil)
+                return
+            }
+        }
         if !UserDefaults.standard.bool(forKey: "topEdgeFoldersMigration") {
             for index in store.docks.indices { store.docks[index].edge = .top }
             UserDefaults.standard.set(true, forKey: "topEdgeFoldersMigration")
@@ -68,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showSearch() {
+        if searchWindow?.isKeyWindow == true { return }
         let previousApp = NSWorkspace.shared.frontmostApplication
         if searchWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 440), styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -107,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.title = "Odock"
             window.appearance = NSAppearance(named: .darkAqua)
             window.minSize = NSSize(width: 900, height: 680)
-            window.contentView = NSHostingView(rootView: SettingsView(store: store))
+            window.contentView = NSHostingView(rootView: SettingsView(store: store, openSearch: { [weak self] in self?.showSearch() }))
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
