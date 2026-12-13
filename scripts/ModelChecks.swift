@@ -95,6 +95,41 @@ struct ModelChecks {
         precondition(abs(wideGap[1].origin - wideGap[0].origin - wideGap[0].length - 80) < 0.001)
         precondition(DockEdgeArrangement.distribute(lengths: [], available: 1000, minimumGap: 24).isEmpty)
 
+        let asymmetric = DockEdgeArrangement.distribute(lengths: [900, 70], available: 720, minimumGap: 8)
+        precondition(asymmetric[0].length == 642 && asymmetric[1].length == 70,
+                     "Smaller docks should leave unused space for larger neighbors")
+
+        var longDock = DockConfiguration(name: "Single column", edge: .right)
+        longDock.gridColumns = 1
+        longDock.items = (0..<18).map { DockItem(name: "Item \($0)", kind: .file, target: "/test/\($0)") }
+        longDock.items.insert(DockItem(name: "Wide widget", kind: .widget, target: "clock", columnSpan: 2, rowSpan: 3), at: 2)
+        longDock.gridRows = 1
+        let spacious = DockPages(dock: longDock, limit: CGSize(width: 120, height: 2000))
+        precondition(spacious.pages.count == 1, "Legacy row settings must not introduce paging")
+        longDock.pageRows = 4
+        let limited = DockPages(dock: longDock, limit: CGSize(width: 120, height: 2000))
+        precondition(limited.pages.count > 1 && limited.pages.allSatisfy { $0.grid.rows <= 4 })
+        longDock.pageRows = nil
+        let bounds = CGSize(width: 120, height: 300)
+        let paged = DockPages(dock: longDock, limit: bounds)
+        precondition(paged.pages.count > 1 && paged.size.height <= bounds.height)
+        precondition(paged.pages.flatMap { $0.grid.placements.map(\.id) } == longDock.items.map(\.id),
+                     "Overflow pages must preserve every item and its order")
+        for page in paged.pages {
+            precondition(page.grid.columns == 1 && page.grid.panelSize.height + DockPages.navigationHeight <= bounds.height)
+            precondition(page.grid.unit == DockGrid(longDock).unit, "Paging must preserve icon size")
+        }
+        longDock.edge = .bottom
+        longDock.gridColumns = 6
+        let horizontalPages = DockPages(dock: longDock, limit: CGSize(width: 150, height: 300))
+        precondition(horizontalPages.pages.allSatisfy { $0.grid.columns == 6 && $0.grid.panelSize.width <= 150 },
+                     "Horizontal paging must respect both the screen width and configured columns")
+        precondition(horizontalPages.pages.flatMap { $0.grid.placements.map(\.id) } == longDock.items.map(\.id))
+        precondition(DockSearchRank.score(query: "  café  ", name: "Cafe", metadata: "") == 0)
+        precondition(DockSearchRank.score(query: "sys set", name: "System Settings", metadata: "") == 2)
+        precondition(DockSearchRank.score(query: "work doc", name: "Documents", metadata: "Work dock") == 4)
+        precondition(DockSearchRank.score(query: "missing", name: "Documents", metadata: "Work dock") == nil)
+
         var gridDock = DockConfiguration(name: "Grid", edge: .right)
         gridDock.gridColumns = 3
         gridDock.gridRows = 2
