@@ -151,6 +151,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var items: [DockItem] = []
     var gridColumns = 0
     var gridRows = 0
+    var pageRows: Int? = nil
     var autoArrange = false
     var edgeGap: Double = 16
     var itemGap: Double = 8
@@ -185,7 +186,7 @@ extension DockConfiguration {
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
         case surfacePadding, hoverHighlightStrength, controlTileOpacity, indicatorScale
         case colorMode, controlTileStyle, hoverHighlight, indicatorStyle, indicatorUsesAccent
-        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, autoArrange, edgeGap, itemGap, dockStyle, liquidGlassUsesSystemAccent, accentName, backgroundOpacity, cornerRadius, magnification, showRunningIndicators
+        case animationStyle, revealDelay, animationDuration, hideDelay, gridColumns, gridRows, pageRows, autoArrange, edgeGap, itemGap, dockStyle, liquidGlassUsesSystemAccent, accentName, backgroundOpacity, cornerRadius, magnification, showRunningIndicators
     }
 
     init(from decoder: Decoder) throws {
@@ -201,6 +202,7 @@ extension DockConfiguration {
         items = try values.decodeIfPresent([DockItem].self, forKey: .items) ?? []
         gridColumns = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridColumns) ?? 0))
         gridRows = min(12, max(0, try values.decodeIfPresent(Int.self, forKey: .gridRows) ?? 0))
+        pageRows = try values.decodeIfPresent(Int.self, forKey: .pageRows).map { min(12, max(0, $0)) }
         dockStyle = try values.decodeIfPresent(String.self, forKey: .dockStyle) ?? "glass"
         liquidGlassUsesSystemAccent = try values.decodeIfPresent(Bool.self, forKey: .liquidGlassUsesSystemAccent) ?? false
         accentName = try values.decodeIfPresent(String.self, forKey: .accentName) ?? "violet"
