@@ -66,56 +66,149 @@ extension DockStore {
     }
 }
 
+enum DockSearchRank {
+    static func score(query: String, name: String, metadata: String) -> Int? {
+        let query = normalized(query).split(whereSeparator: \.isWhitespace)
+        guard !query.isEmpty else { return 0 }
+        let name = normalized(name)
+        let metadata = normalized(metadata)
+        let phrase = query.joined(separator: " ")
+        if name == phrase { return 0 }
+        if name.hasPrefix(phrase) { return 1 }
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        if query.allSatisfy({ term in words.contains { $0.hasPrefix(term) } }) { return 2 }
+        if query.allSatisfy({ name.contains($0) }) { return 3 }
+        if query.allSatisfy({ name.contains($0) || metadata.contains($0) }) { return 4 }
+        return nil
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+}
+
 struct DockCommandSearch: View {
+    private struct Match: Identifiable {
+        let profileID: UUID
+        let dockID: UUID
+        let context: String
+        let item: DockItem
+        let rank: Int
+
+        var id: String { "\(profileID)/\(dockID)/\(item.id)" }
+        var opensSettings: Bool {
+            item.kind == .widget || item.kind == .systemControl || item.kind == .smartFolder
+        }
+    }
+
     @ObservedObject var store: DockStore
     var close: () -> Void
     var edit: () -> Void
     @ViewState private var query = ""
+    @ViewState private var selection = 0
     @FocusState private var focused: Bool
-    private var results: [(UUID, UUID, String, DockItem)] {
-        var matches: [(UUID, UUID, String, DockItem)] = []
+
+    private var results: [Match] {
+        var matches: [Match] = []
         for profile in store.profiles {
             let docks = profile.id == store.activeProfileID ? store.docks : profile.docks
             for dock in docks {
-                for item in dock.items where item.kind != .separator {
-                    let label = profile.name + " · " + dock.name
-                    let text = item.name + " " + label + " " + item.target
-                    if query.isEmpty || text.localizedCaseInsensitiveContains(query) {
-                        matches.append((profile.id, dock.id, label, item))
+                for item in dock.items where item.kind != .separator && item.kind != .spacer {
+                    let context = profile.name + " · " + dock.name
+                    let searchable = [context, item.kind.title, item.target].joined(separator: " ")
+                    if let rank = DockSearchRank.score(query: query, name: item.name, metadata: searchable) {
+                        matches.append(Match(profileID: profile.id, dockID: dock.id, context: context, item: item, rank: rank))
                     }
                 }
             }
         }
-        return matches
+        let activeID = store.activeProfileID
+        return Array(matches.enumerated().sorted { left, right in
+            if left.element.rank != right.element.rank { return left.element.rank < right.element.rank }
+            let leftActive = left.element.profileID == activeID
+            let rightActive = right.element.profileID == activeID
+            return leftActive == rightActive ? left.offset < right.offset : leftActive
+        }.prefix(100).map(\.element))
     }
 
     var body: some View {
-        VStack(alignment: .leading) {
-            TextField("Search all docks…", text: $query).textFieldStyle(.roundedBorder).focused($focused)
-                .onSubmit { if let first = results.first { activate(first) } }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(results.prefix(100).enumerated()), id: \.offset) { _, result in
-                        Button { activate(result) } label: {
-                            HStack {
-                                Image(systemName: result.3.kind.symbol).frame(width: 24)
-                                VStack(alignment: .leading) { Text(result.3.name); Text(result.2).font(.caption).foregroundStyle(.secondary) }
-                                Spacer()
-                                Text(result.3.kind == .widget || result.3.kind == .systemControl || result.3.kind == .smartFolder ? "Show in settings" : "Open").font(.caption).foregroundStyle(.secondary)
-                            }.padding(8).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+        let matches = results
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Find apps, folders, shortcuts, and widgets", text: $query)
+                    .textFieldStyle(.plain).font(.system(size: 16)).focused($focused)
+                    .onSubmit { if matches.indices.contains(selection) { activate(matches[selection]) } }
+                    .onMoveCommand { direction in
+                        guard !matches.isEmpty else { return }
+                        if direction == .up { selection = max(0, selection - 1) }
+                        if direction == .down { selection = min(matches.count - 1, selection + 1) }
                     }
-                    if results.isEmpty { Text("No matching items").foregroundStyle(.secondary).padding() }
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
                 }
+            }.padding(18)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, match in
+                            Button { activate(match) } label: {
+                                HStack(spacing: 12) {
+                                    ItemIcon(item: match.item, size: 30)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(match.item.name).font(.body.weight(.medium)).lineLimit(1)
+                                        Text(match.context).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if selection == index {
+                                        Image(systemName: match.opensSettings ? "gearshape" : "return")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(8)
+                                .background(selection == index ? Color.accentColor.opacity(0.16) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 9))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .id(match.id)
+                        }
+                        if matches.isEmpty {
+                            ContentUnavailableView("No items found", systemImage: "magnifyingglass",
+                                                   description: Text("Try a different name or dock."))
+                                .padding(.vertical, 20)
+                        }
+                    }.padding(8)
+                }
+                .onChange(of: selection) { _, value in if matches.indices.contains(value) { proxy.scrollTo(matches[value].id, anchor: nil) } }
+                .onChange(of: query) { _, _ in
+                    selection = 0
+                    if let first = matches.first { proxy.scrollTo(first.id, anchor: .top) }
+                }
+                .onChange(of: matches.count) { _, count in selection = max(0, min(selection, count - 1)) }
             }
-        }.padding(20).frame(width: 560, height: 400)
-        .onAppear { focused = true }.onExitCommand { close() }
+            Divider()
+            HStack {
+                Text("\(matches.count) results")
+                Spacer()
+                Text("↑ ↓ Select    ↵ Open    Esc Close")
+            }.font(.caption).foregroundStyle(.secondary).padding(12)
+        }
+        .frame(width: 600, height: 440)
+        .onAppear { focused = true }
+        .onExitCommand { close() }
     }
-    private func activate(_ result: (UUID, UUID, String, DockItem)) {
-        store.switchProfile(result.0)
-        store.selectedID = result.1
+
+    private func activate(_ match: Match) {
         close()
-        if result.3.kind == .widget || result.3.kind == .systemControl || result.3.kind == .smartFolder { edit() }
-        else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { store.run(result.3) } }
+        if match.opensSettings {
+            store.switchProfile(match.profileID)
+            store.selectedID = match.dockID
+            edit()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { store.run(match.item) }
+        }
     }
 }
