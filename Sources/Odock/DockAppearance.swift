@@ -17,6 +17,7 @@ enum DockAppearance {
 
 struct DockSurface: View {
     let dock: DockConfiguration
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewState private var systemAccent = NSColor.controlAccentColor
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: dock.cornerRadius, style: .continuous) }
@@ -31,8 +32,8 @@ struct DockSurface: View {
         } else {
             classicSurface
                 .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.04 : 0.02)))
-                .overlay(shape.strokeBorder(.white.opacity(0.16), lineWidth: 1))
-                .opacity(dock.backgroundOpacity)
+                .overlay(shape.strokeBorder(.primary.opacity(0.16), lineWidth: 1))
+                .opacity(reduceTransparency ? 1 : dock.backgroundOpacity)
         }
     }
 
@@ -49,11 +50,70 @@ struct DockSurface: View {
 
     @ViewBuilder private var classicSurface: some View {
         if reduceTransparency || dock.dockStyle == "solid" {
-            shape.fill(Color(white: 0.10))
+            shape.fill(Color(white: colorScheme == .dark ? 0.10 : 0.94))
         } else if dock.dockStyle == "midnight" {
-            shape.fill(LinearGradient(colors: [Color(white: 0.14), Color(white: 0.075)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.fill(LinearGradient(colors: colorScheme == .dark ? [Color(white: 0.14), Color(white: 0.075)] : [Color(white: 0.96), Color(white: 0.84)], startPoint: .topLeading, endPoint: .bottomTrailing))
         } else {
             shape.fill(.ultraThinMaterial)
+        }
+    }
+}
+
+enum DockFinish: String, CaseIterable, Identifiable {
+    case graphite = "Graphite"
+    case frost = "Frost"
+    case paper = "Paper"
+    case studio = "Studio"
+
+    var id: Self { self }
+    var symbol: String {
+        switch self {
+        case .graphite: return "moon"
+        case .frost: return "circle.lefthalf.filled"
+        case .paper: return "sun.max"
+        case .studio: return "sparkles"
+        }
+    }
+
+    func apply(to dock: inout DockConfiguration) {
+        dock.backgroundOpacity = 1
+        dock.hoverHighlight = self != .frost
+        dock.hoverHighlightStrength = 0.08
+        dock.indicatorScale = 1
+        dock.indicatorUsesAccent = self == .studio
+        dock.controlTileOpacity = nil
+        dock.liquidGlassUsesSystemAccent = false
+
+        switch self {
+        case .graphite:
+            dock.dockStyle = "midnight"
+            dock.colorMode = "dark"
+            dock.cornerRadius = 18
+            dock.surfacePadding = 8
+            dock.controlTileStyle = "soft"
+            dock.indicatorStyle = "dot"
+        case .frost:
+            if #available(macOS 26.0, *) { dock.dockStyle = "liquidGlass" }
+            else { dock.dockStyle = "glass" }
+            dock.colorMode = "system"
+            dock.cornerRadius = 24
+            dock.surfacePadding = 10
+            dock.controlTileStyle = "bare"
+            dock.indicatorStyle = "pill"
+        case .paper:
+            dock.dockStyle = "solid"
+            dock.colorMode = "light"
+            dock.cornerRadius = 14
+            dock.surfacePadding = 9
+            dock.controlTileStyle = "outline"
+            dock.indicatorStyle = "dot"
+        case .studio:
+            dock.dockStyle = "midnight"
+            dock.colorMode = "dark"
+            dock.cornerRadius = 22
+            dock.surfacePadding = 12
+            dock.controlTileStyle = "soft"
+            dock.indicatorStyle = "line"
         }
     }
 }
