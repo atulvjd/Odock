@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var store: DockStore
+    var openSearch: () -> Void = {}
     @ObservedObject private var login = LoginController.shared
     @ViewState private var editingItem: DockItem? = nil
     @ViewState private var confirmDelete = false
@@ -156,6 +157,9 @@ struct SettingsView: View {
                         Text("\(dock.items.count) items  ·  \(dock.edge.title) edge  ·  \(dock.screenIndex == -1 ? "All displays" : "Selected display")").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button(action: openSearch) { Image(systemName: "magnifyingglass").frame(width: 24, height: 24) }
+                        .buttonStyle(.borderless).keyboardShortcut("k", modifiers: .command)
+                        .help("Search all docks (⌘K)").accessibilityLabel("Search all docks")
                     Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
                 }
                 HStack(spacing: 16) {
@@ -213,7 +217,7 @@ struct SettingsView: View {
                             Text("Auto").tag(0)
                             ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
                         }
-                        Picker("Rows", selection: $store.docks[index].gridRows) {
+                        Picker("Rows per page", selection: Binding(get: { store.docks[index].pageRows ?? 0 }, set: { store.docks[index].pageRows = $0 })) {
                             Text("Auto").tag(0)
                             ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
                         }
@@ -223,7 +227,7 @@ struct SettingsView: View {
                         Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
                         Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
                     }
-                    Text("Docks use the selected columns and grow with their items.").font(.caption).foregroundStyle(.secondary)
+                    Text("The dock keeps your columns. Use Auto to fit as many rows on each page as the display allows.").font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 20) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
@@ -338,7 +342,19 @@ struct SettingsView: View {
 
     private func appearanceControls(_ index: Int) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            sectionTitle("APPEARANCE", subtitle: "Make this dock feel at home on your desktop.")
+            HStack {
+                Text("Appearance").font(.headline)
+                Spacer()
+                Menu("Apply a finish") {
+                    ForEach(DockFinish.allCases) { finish in
+                        Button {
+                            var dock = store.docks[index]
+                            finish.apply(to: &dock)
+                            store.docks[index] = dock
+                        } label: { Label(finish.rawValue, systemImage: finish.symbol) }
+                    }
+                }.fixedSize()
+            }
             Picker("Theme", selection: $store.docks[index].dockStyle) {
                 Text("Frosted glass").tag("glass")
                 Text("Liquid Glass").tag("liquidGlass")
