@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ModernDockPreview: View {
     let dock: DockConfiguration
+    @Environment(\.colorScheme) private var systemColorScheme
 
     var body: some View {
         let grid = DockGrid(dock)
@@ -14,15 +15,17 @@ struct ModernDockPreview: View {
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
             GeometryReader { stage in
-                let width = min(stage.size.width - 16, grid.contentSize.width + 2 * grid.surfacePadding)
-                let height = min(stage.size.height - 16, grid.contentSize.height + 2 * grid.surfacePadding)
-                ScrollView([.horizontal, .vertical]) {
-                    tiles(grid)
-                }
-                .frame(width: max(0, width), height: max(0, height))
-                .background(DockSurface(dock: dock))
-                .padding(8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edgeAlignment)
+                let width = grid.contentSize.width + 2 * grid.surfacePadding
+                let height = grid.contentSize.height + 2 * grid.surfacePadding
+                let scale = max(0, min(1, (stage.size.width - 20) / width, (stage.size.height - 20) / height))
+                tiles(grid)
+                    .frame(width: width, height: height)
+                    .background(DockSurface(dock: dock))
+                    .environment(\.colorScheme, previewColorScheme)
+                    .scaleEffect(scale)
+                    .frame(width: width * scale, height: height * scale)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edgeAlignment)
             }
             .frame(height: 172)
             .background {
@@ -44,6 +47,17 @@ struct ModernDockPreview: View {
         .padding(16)
         .background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.09)))
+    }
+
+    private var previewColorScheme: ColorScheme {
+        switch dock.colorMode {
+        case "light": return .light
+        case "dark": return .dark
+        case "system": return systemColorScheme
+        default:
+            if #available(macOS 26.0, *), DockSurface.isLiquidGlass(dock.dockStyle) { return systemColorScheme }
+            return .dark
+        }
     }
 
     private var edgeAlignment: Alignment {
