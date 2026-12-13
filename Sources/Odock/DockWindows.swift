@@ -10,6 +10,7 @@ final class DockPanel: NSPanel {
 struct DockStrip: View {
     @Environment(\.colorScheme) private var systemColorScheme
     let dock: DockConfiguration
+    let grid: DockGrid
     @ObservedObject var store: DockStore
     let settings: () -> Void
     var folderChanged: (Bool) -> Void = { _ in }
@@ -19,7 +20,6 @@ struct DockStrip: View {
     @ViewState private var dropAtEnd = false
 
     var body: some View {
-        let grid = DockGrid(dock)
         ZStack(alignment: .topLeading) { contents }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
         .padding(grid.surfacePadding)
@@ -38,6 +38,7 @@ struct DockStrip: View {
             }
         }
         .contextMenu {
+            Button("Edit dock in Settings", action: settings)
             Button(store.arranging && store.selectedID == dock.id ? "Finish arranging" : "Arrange dock") {
                 if store.arranging && store.selectedID == dock.id { store.arranging = false }
                 else { store.selectedID = dock.id; store.arranging = true }
@@ -66,7 +67,6 @@ struct DockStrip: View {
     }
 
     @ViewBuilder private var contents: some View {
-        let grid = DockGrid(dock)
         ForEach(dock.items) { item in
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             Group {
@@ -114,7 +114,7 @@ struct DockStrip: View {
         }
             }
             }
-            .background { if !item.name.isEmpty { HoverName(name: item.name) } }
+            .background { if !item.name.isEmpty { HoverName(name: item.name, edge: dock.edge) } }
             .accessibilityLabel(item.name)
             .frame(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap)
             .overlay {
@@ -166,22 +166,57 @@ final class DockPresentationState: ObservableObject {
 struct AnimatedDockStrip: View {
     let dock: DockConfiguration
     let store: DockStore
-    let size: CGSize
+    let layout: DockPages
     let reduceMotion: Bool
     let settings: () -> Void
     @ObservedObject var presentation: DockPresentationState
+    @ViewState private var pageIndex = 0
 
     private var animates: Bool { dock.animationStyle != .instant && !reduceMotion }
 
     var body: some View {
-        let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: size)
-        DockStrip(dock: dock, store: store, settings: settings, folderChanged: { presentation.folderOpen = $0 })
-        .frame(width: size.width, height: size.height)
+        let page = layout.pages[pageIndex]
+        let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: layout.size)
+        VStack(spacing: 0) {
+            DockStrip(dock: page.dock, grid: page.grid, store: store, settings: settings,
+                      folderChanged: { presentation.folderOpen = $0 })
+                .id(pageIndex)
+
+            if layout.pages.count > 1 {
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    pageButton(-1, symbol: "chevron.left", label: "Previous page")
+                    Text("\(pageIndex + 1)/\(layout.pages.count)")
+                        .font(.system(size: 10, weight: .medium)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .accessibilityLabel("Page \(pageIndex + 1) of \(layout.pages.count)")
+                    pageButton(1, symbol: "chevron.right", label: "Next page")
+                }
+                .padding(.horizontal, 4)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.primary.opacity(0.12)))
+                .frame(height: DockPages.navigationHeight)
+            }
+        }
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
         .offset(x: !presentation.revealed && animates ? hidden.width : 0,
                 y: !presentation.revealed && animates ? hidden.height : 0)
         .opacity(!presentation.revealed && dock.animationStyle == .slideAndFade && animates ? 0 : 1)
         .animation(animates ? .easeInOut(duration: dock.animationDuration) : nil, value: presentation.revealed)
         .clipped()
+    }
+
+    private func pageButton(_ direction: Int, symbol: String, label: String) -> some View {
+        Button {
+            presentation.folderOpen = false
+            pageIndex += direction
+        } label: {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                .frame(width: 22, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!layout.pages.indices.contains(pageIndex + direction))
+        .help(label).accessibilityLabel(label)
     }
 }
 
@@ -203,6 +238,8 @@ final class DockWindowManager {
     private var pendingHide: [DockInstance: DispatchWorkItem] = [:]
     private var manuallyHidden: Set<UUID> = []
     private var timer: Timer?
+    private var fullscreenDisplays: Set<CGDirectDisplayID> = []
+    private var nextFullscreenCheck: TimeInterval = 0
     private var contextTimer: Timer?
     private var contextHiddenItems: [UUID: Set<UUID>] = [:]
 
@@ -334,31 +371,42 @@ final class DockWindowManager {
             let instance = DockInstance(dockID: dock.id, screenIndex: screenIndex)
             let screen = screens[screenIndex]
             let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
-            let available = dock.edge.vertical ? screen.visibleFrame.height : screen.visibleFrame.width
-            func length(_ value: DockConfiguration) -> CGFloat {
-                let dimensions = DockGrid(value).panelSize
-                return value.edge.vertical ? dimensions.height : dimensions.width
-            }
-            let automatic = siblings.first(where: \.autoArrange)
-            let lengths = siblings.map(length)
-            let spacing: CGFloat = automatic?.edgeGap ?? 8
-            let total = lengths.reduce(0, +) + CGFloat(max(0, siblings.count - 1)) * spacing
-            let preceding = siblings.prefix { $0.id != dock.id }.reduce(CGFloat(0)) { $0 + length($1) + spacing }
-            let long = min(available, length(dock))
-            let dimensions = DockGrid(dock).panelSize
-            let short = min(dock.edge.vertical ? screen.visibleFrame.width : screen.visibleFrame.height,
-                            dock.edge.vertical ? dimensions.width : dimensions.height)
             let rect = screen.visibleFrame
-            let centered = max(0, (available - total) / 2) + preceding + (automatic == nil ? dock.offset : 0)
-            var frame: NSRect
-            switch dock.edge {
-            case .left: frame = NSRect(x: rect.minX + 4, y: rect.minY + centered, width: short, height: long)
-            case .right: frame = NSRect(x: rect.maxX - short - 4, y: rect.minY + centered, width: short, height: long)
-            case .top: frame = NSRect(x: rect.minX + centered, y: rect.maxY - short - 4, width: long, height: short)
-            case .bottom: frame = NSRect(x: rect.minX + centered, y: rect.minY + 4, width: long, height: short)
+            let vertical = dock.edge.vertical
+            let available = vertical ? rect.height : rect.width
+            let crossLimit = max(1, (vertical ? rect.width : rect.height) - 4)
+            let automatic = siblings.first(where: \.autoArrange)
+            let gap: CGFloat = automatic?.edgeGap ?? 8
+            // Reserve space for a pager so a large dock can keep every item reachable.
+            let desired = siblings.map { sibling -> CGFloat in
+                let size = DockGrid(sibling, compactWidth: true).panelSize
+                return vertical ? size.height + DockPages.navigationHeight : max(82, size.width)
             }
-            frame.origin.x = max(rect.minX, min(frame.origin.x, rect.maxX - frame.width))
-            frame.origin.y = max(rect.minY, min(frame.origin.y, rect.maxY - frame.height))
+            let budgets = DockEdgeArrangement.distribute(lengths: desired, available: available, minimumGap: gap)
+            guard let index = siblings.firstIndex(where: { $0.id == dock.id }), budgets.indices.contains(index) else { continue }
+            let layouts = zip(siblings, budgets).map { sibling, budget in
+                DockPages(dock: sibling, limit: CGSize(
+                    width: vertical ? crossLimit : budget.length,
+                    height: vertical ? budget.length : crossLimit
+                ))
+            }
+            let usedLengths = layouts.map { vertical ? $0.size.height : $0.size.width }
+            let slots = DockEdgeArrangement.distribute(lengths: usedLengths, available: available, minimumGap: gap)
+            // Use the actual packed sizes for placement. Each size already fits its budget.
+            let layout = layouts[index]
+            let slot = slots[index]
+            let lower = index > 0 ? slots[index - 1].origin + slots[index - 1].length + gap / 2 : 0
+            let upper = index + 1 < slots.count ? slots[index + 1].origin - slot.length - gap / 2 : available - slot.length
+            let position = automatic != nil ? slot.origin : min(max(slot.origin + dock.offset, min(lower, slot.origin)), max(upper, slot.origin))
+            let short = vertical ? layout.size.width : layout.size.height
+            let long = vertical ? layout.size.height : layout.size.width
+            let frame: NSRect
+            switch dock.edge {
+            case .left: frame = NSRect(x: rect.minX + 4, y: rect.minY + position, width: short, height: long)
+            case .right: frame = NSRect(x: rect.maxX - short - 4, y: rect.minY + position, width: short, height: long)
+            case .top: frame = NSRect(x: rect.minX + position, y: rect.maxY - short - 4, width: long, height: short)
+            case .bottom: frame = NSRect(x: rect.minX + position, y: rect.minY + 4, width: long, height: short)
+            }
             let panel = DockPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.isFloatingPanel = true
             panel.level = .floating
@@ -368,7 +416,7 @@ final class DockWindowManager {
             panel.hidesOnDeactivate = false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             let presentation = DockPresentationState()
-            let content = AnimatedDockStrip(dock: dock, store: store, size: frame.size,
+            let content = AnimatedDockStrip(dock: dock, store: store, layout: layout,
                 reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
                 settings: { [weak self] in
                 self?.store.selectedID = dock.id
@@ -398,7 +446,11 @@ final class DockWindowManager {
         if store.draggingItemID != nil && NSEvent.pressedMouseButtons == 0 { store.draggingItemID = nil }
         let mouse = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
-        let fullscreen = store.hideFullscreen ? FullscreenDetection.activeDisplayIDs() : []
+        if store.hideFullscreen && now >= nextFullscreenCheck {
+            fullscreenDisplays = FullscreenDetection.activeDisplayIDs()
+            nextFullscreenCheck = now + 0.25
+        }
+        let fullscreen = store.hideFullscreen ? fullscreenDisplays : []
         for (instance, panel) in panels {
             guard let dock = store.docks.first(where: { $0.id == instance.dockID && $0.enabled }),
                   let frame = frames[instance],
