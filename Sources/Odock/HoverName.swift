@@ -3,12 +3,14 @@ import SwiftUI
 
 struct HoverName: NSViewRepresentable {
     let name: String
+    let edge: Edge
     func makeNSView(context: Context) -> LabelAnchor { LabelAnchor() }
-    func updateNSView(_ view: LabelAnchor, context: Context) { view.name = name }
+    func updateNSView(_ view: LabelAnchor, context: Context) { view.name = name; view.edge = edge }
     static func dismantleNSView(_ view: LabelAnchor, coordinator: ()) { view.dismiss() }
 
     final class LabelAnchor: NSView {
         var name = ""
+        var edge: Edge = .right
         private var bubble: NSPanel?
         private var area: NSTrackingArea?
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -32,15 +34,12 @@ struct HoverName: NSViewRepresentable {
             let screen = NSScreen.screens.first { $0.frame.contains(cursor) } ?? NSScreen.main
             let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: size)
             let anchor = window?.convertToScreen(convert(bounds, to: nil)) ?? NSRect(origin: cursor, size: .zero)
-            let leftRoom = anchor.minX - visible.minX
-            let rightRoom = visible.maxX - anchor.maxX
             var origin: NSPoint
-            if anchor.midX > visible.midX && leftRoom >= size.width + 10 {
-                origin = NSPoint(x: anchor.minX - size.width - 10, y: anchor.midY - size.height / 2)
-            } else if rightRoom >= size.width + 10 {
-                origin = NSPoint(x: anchor.maxX + 10, y: anchor.midY - size.height / 2)
-            } else {
-                origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.maxY + 10)
+            switch edge {
+            case .right: origin = NSPoint(x: anchor.minX - size.width - 10, y: anchor.midY - size.height / 2)
+            case .left: origin = NSPoint(x: anchor.maxX + 10, y: anchor.midY - size.height / 2)
+            case .top: origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.minY - size.height - 10)
+            case .bottom: origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.maxY + 10)
             }
             origin.x = min(max(origin.x, visible.minX + 4), visible.maxX - size.width - 4)
             origin.y = min(max(origin.y, visible.minY + 4), visible.maxY - size.height - 4)
@@ -54,7 +53,9 @@ struct HoverName: NSViewRepresentable {
             let background = NSView(frame: NSRect(origin: .zero, size: size))
             background.wantsLayer = true
             background.layer?.backgroundColor = NSColor(white: 0.12, alpha: 0.97).cgColor
-            background.layer?.cornerRadius = 8
+            background.layer?.cornerRadius = 10
+            background.layer?.borderWidth = 1
+            background.layer?.borderColor = NSColor(white: 1, alpha: 0.14).cgColor
             text.frame = NSRect(x: 12, y: 7, width: size.width - 24, height: 16)
             background.addSubview(text)
             panel.contentView = background
