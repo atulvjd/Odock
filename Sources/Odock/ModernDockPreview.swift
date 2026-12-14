@@ -27,13 +27,13 @@ struct ModernDockPreview: View {
                     .padding(10)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edgeAlignment)
             }
-            .frame(height: 172)
+            .frame(height: 194)
             .background {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(LinearGradient(colors: [
-                        Color(red: 0.14, green: 0.20, blue: 0.27),
-                        Color(red: 0.19, green: 0.26, blue: 0.29),
-                        Color(red: 0.14, green: 0.16, blue: 0.21)
+                        Color(red: 0.12, green: 0.23, blue: 0.24),
+                        Color(red: 0.08, green: 0.15, blue: 0.21),
+                        Color(red: 0.09, green: 0.10, blue: 0.19)
                     ], startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.12)))
@@ -44,9 +44,7 @@ struct ModernDockPreview: View {
                 }
             }
         }
-        .padding(16)
-        .background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.09)))
+        .modifier(StudioCard(padding: 14))
     }
 
     private var previewColorScheme: ColorScheme {
