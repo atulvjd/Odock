@@ -140,17 +140,35 @@ struct WidgetGallery: View {
     @ViewState private var width = 3
     @ViewState private var height = 2
     var body: some View {
-        HStack {
-            List(DockWidget.allCases, selection: $selected) { widget in Text(widget.title).tag(widget) }.frame(width: 180)
-            VStack(spacing: 16) {
-                Text(selected.title).font(.title2.bold())
-                WidgetTile(item: item, size: 44, tileSize: CGSize(width: width * 56 - 8, height: height * 56 - 8)).allowsHitTesting(false)
-                Text("Live preview. Private data appears after connecting the widget.").font(.caption).foregroundStyle(.secondary)
-                Picker("Size", selection: $width) { Text("Compact").tag(2); Text("Medium").tag(3); Text("Wide").tag(4) }
-                Picker("Height", selection: $height) { Text("Short").tag(1); Text("Standard").tag(2); Text("Tall").tag(3); Text("Large").tag(4) }
-                HStack { Button("Cancel") { dismiss() }; Button("Add widget") { add(item); dismiss() }.buttonStyle(.borderedProminent) }
-            }.padding().frame(width: 340)
-        }.frame(height: 460)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                StudioIcon(symbol: "rectangle.split.2x2", selected: true, size: 38)
+                Text("Widget gallery").font(.title2.weight(.semibold))
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            }.padding(18).background(DockTheme.sidebar)
+            Divider()
+            HStack(spacing: 0) {
+                List(DockWidget.allCases, selection: $selected) { widget in
+                    Text(widget.title).padding(.vertical, 4).tag(widget)
+                }
+                .scrollContentBackground(.hidden)
+                .background(DockTheme.sidebar)
+                .frame(width: 194)
+                Divider()
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(selected.title).font(.title2.bold())
+                    WidgetTile(item: item, size: 44, tileSize: CGSize(width: width * 56 - 8, height: height * 56 - 8))
+                        .allowsHitTesting(false)
+                        .frame(maxWidth: .infinity, minHeight: 218)
+                        .modifier(StudioCard(padding: 8))
+                    Picker("Width", selection: $width) { Text("Compact").tag(2); Text("Medium").tag(3); Text("Wide").tag(4) }
+                    Picker("Height", selection: $height) { Text("Short").tag(1); Text("Standard").tag(2); Text("Tall").tag(3); Text("Large").tag(4) }
+                    Spacer(minLength: 0)
+                    Button("Add widget") { add(item); dismiss() }.buttonStyle(.borderedProminent)
+                }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }.frame(width: 600, height: 536).background(DockTheme.canvas)
     }
     private var item: DockItem { DockItem(id: previewID, name: selected.title, kind: .widget, target: selected.rawValue, columnSpan: width, rowSpan: height) }
 }
