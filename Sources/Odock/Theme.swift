@@ -1,10 +1,37 @@
 import SwiftUI
 
 enum DockTheme {
-    static let accent = Color(red: 0.64, green: 0.60, blue: 0.96)
-    static let canvas = Color(red: 0.078, green: 0.082, blue: 0.093)
-    static let sidebar = Color(red: 0.098, green: 0.102, blue: 0.115)
-    static let panel = Color(red: 0.128, green: 0.133, blue: 0.148)
+    static let accent = Color(red: 0.56, green: 0.91, blue: 0.81)
+    static let canvas = Color(red: 0.054, green: 0.071, blue: 0.095)
+    static let sidebar = Color(red: 0.074, green: 0.094, blue: 0.123)
+    static let panel = Color(red: 0.094, green: 0.116, blue: 0.154)
+    static let border = Color.white.opacity(0.09)
+}
+
+struct StudioCard: ViewModifier {
+    var padding: CGFloat = 18
+
+    func body(content: Content) -> some View {
+        content.padding(padding)
+            .background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 15))
+            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(DockTheme.border).allowsHitTesting(false))
+    }
+}
+
+struct StudioIcon: View {
+    let symbol: String
+    var selected = false
+    var size: CGFloat = 32
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.43, weight: .semibold))
+            .foregroundStyle(selected ? DockTheme.accent : Color.secondary)
+            .frame(width: size, height: size)
+            .background(selected ? DockTheme.accent.opacity(0.15) : .white.opacity(0.06),
+                        in: RoundedRectangle(cornerRadius: size * 0.27))
+            .accessibilityHidden(true)
+    }
 }
 
 struct DockIconFace: View {
@@ -17,7 +44,6 @@ struct DockIconFace: View {
         ItemIcon(item: item, size: dock.iconSize)
             .scaleEffect(hovered && !reduceMotion ? dock.magnification : 1)
             .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
-
             .background(.primary.opacity(hovered && dock.hoverHighlight == true ? dock.hoverHighlightStrength ?? 0.09 : 0),
                         in: RoundedRectangle(cornerRadius: min(14, dock.iconSize / 4)))
             .contentShape(Rectangle())
@@ -30,10 +56,10 @@ struct DockDivider: View {
 
     var body: some View {
         if verticalDock {
-            Rectangle().fill(.primary.opacity(0.28)).frame(height: 1).padding(.horizontal, 6)
+            Capsule().fill(.primary.opacity(0.23)).frame(height: 1).padding(.horizontal, 8)
                 .accessibilityHidden(true)
         } else {
-            Rectangle().fill(.primary.opacity(0.28)).frame(width: 1).padding(.vertical, 6)
+            Capsule().fill(.primary.opacity(0.23)).frame(width: 1).padding(.vertical, 8)
                 .accessibilityHidden(true)
         }
     }
