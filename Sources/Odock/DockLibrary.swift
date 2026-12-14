@@ -139,53 +139,94 @@ struct DockLibraryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            HStack {
-                Text("Add to Dock").font(.title2.bold())
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                StudioIcon(symbol: "square.grid.2x2", selected: true, size: 38)
+                Text("Dock library").font(.title2.weight(.semibold))
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
-            TextField("Search \(entries.count) items", text: $query).textFieldStyle(.roundedBorder)
-            Picker("Category", selection: $category) {
-                Text("All").tag("All")
-                ForEach(Array(Set(entries.map(\.category))).sorted(), id: \.self) { Text($0).tag($0) }
-            }
-            HStack(alignment: .top, spacing: 20) {
-                List(filtered, selection: $selectedID) { entry in
-                    HStack {
-                        Image(systemName: entry.template.kind.symbol).frame(width: 24)
-                        VStack(alignment: .leading) {
-                            Text(entry.template.name.isEmpty ? "Separator" : entry.template.name)
-                            Text(entry.available ? entry.category : "App unavailable on this Mac").font(.caption).foregroundStyle(.secondary)
+            }.padding(18).background(DockTheme.sidebar)
+            Divider()
+            HStack(spacing: 0) {
+                VStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Search \(entries.count) items", text: $query).textFieldStyle(.plain)
+                    }
+                    .padding(9).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+                    Picker("Category", selection: $category) {
+                        Text("All").tag("All")
+                        ForEach(Array(Set(entries.map(\.category))).sorted(), id: \.self) { Text($0).tag($0) }
+                    }
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            ForEach(filtered) { entry in
+                                Button { selectedID = entry.id } label: {
+                                    HStack(spacing: 10) {
+                                        StudioIcon(symbol: entry.template.kind.symbol, selected: selectedID == entry.id)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(title(entry)).font(.subheadline.weight(.semibold))
+                                            Text(entry.available ? entry.category : "Unavailable on this Mac")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(7)
+                                    .background(selectedID == entry.id ? DockTheme.accent.opacity(0.12) : .clear,
+                                                in: RoundedRectangle(cornerRadius: 9))
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selectedID == entry.id ? [.isSelected] : [])
+                            }
                         }
-                    }.padding(.vertical, 4).tag(entry.id)
-                }.frame(width: 310)
+                    }
+                }.padding(16).frame(width: 300).background(DockTheme.sidebar)
+                Divider()
                 if let entry = filtered.first(where: { $0.id == selectedID }) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if entry.template.kind == .widget {
-                            WidgetStackTile(item: entry.template, size: 44, dimensions: CGSize(width: 160, height: 160)).allowsHitTesting(false)
-                        } else {
-                            ItemIcon(item: entry.template, size: 64)
-                        }
-                        Text(entry.template.name.isEmpty ? "Separator" : entry.template.name).font(.headline)
-                        Text(entry.detail).foregroundStyle(.secondary)
-                        if !entry.template.target.isEmpty && entry.template.kind != .widget {
-                            Text(entry.template.target).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                        Button(alreadyAdded(entry) ? "Added to dock" : "Add to dock") {
-                            guard let index = store.docks.firstIndex(where: { $0.id == dockID }) else { return }
-                            var item = entry.template
-                            item.id = UUID()
-                            store.docks[index].items.append(item)
-                        }.buttonStyle(.borderedProminent).disabled(!entry.available || alreadyAdded(entry))
-                        Spacer()
-                    }.frame(width: 230, alignment: .leading).padding(.top, 12)
+                    detail(entry)
                 } else {
-                    Text(filtered.isEmpty ? "No matching items" : "Select an item to preview").foregroundStyle(.secondary)
-                        .frame(width: 230, height: 180)
+                    ContentUnavailableView(filtered.isEmpty ? "No matching items" : "Select an item",
+                                           systemImage: filtered.isEmpty ? "magnifyingglass" : "square.dashed")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-        }.padding(24).frame(width: 620, height: 540)
+        }
+        .frame(width: 674, height: 544)
+        .background(DockTheme.canvas)
+    }
+
+    private func title(_ entry: DockLibraryEntry) -> String {
+        entry.template.name.isEmpty ? "Separator" : entry.template.name
+    }
+
+    private func detail(_ entry: DockLibraryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Group {
+                if entry.template.kind == .widget {
+                    WidgetStackTile(item: entry.template, size: 44, dimensions: CGSize(width: 160, height: 160))
+                        .allowsHitTesting(false)
+                } else {
+                    ItemIcon(item: entry.template, size: 72)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 178)
+            .modifier(StudioCard(padding: 8))
+            Text(title(entry)).font(.title2.weight(.semibold))
+            Text(entry.detail).foregroundStyle(.secondary)
+            if !entry.template.target.isEmpty && entry.template.kind != .widget {
+                Text(entry.template.target).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            Spacer()
+            Button(alreadyAdded(entry) ? "Added to dock" : "Add to dock") {
+                guard let index = store.docks.firstIndex(where: { $0.id == dockID }) else { return }
+                var item = entry.template
+                item.id = UUID()
+                store.docks[index].items.append(item)
+            }.buttonStyle(.borderedProminent).disabled(!entry.available || alreadyAdded(entry))
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func alreadyAdded(_ entry: DockLibraryEntry) -> Bool {
