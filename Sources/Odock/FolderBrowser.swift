@@ -25,8 +25,11 @@ struct FolderBrowser: View {
                 Button { directory.deleteLastPathComponent() } label: { Image(systemName: "chevron.left").frame(width: 24, height: 24) }
                     .disabled(directory.path == "/").help("Parent folder")
                 Spacer(minLength: 0)
-                Text(directory.lastPathComponent.isEmpty ? "/" : directory.lastPathComponent)
-                    .font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                VStack(spacing: 3) {
+                    Text(directory.lastPathComponent.isEmpty ? "/" : directory.lastPathComponent)
+                        .font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    Text("\(entries.count) items").font(.caption2).foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 0)
                 Button { usesList.toggle() } label: {
                     Image(systemName: usesList ? "square.grid.2x2" : "list.bullet").frame(width: 24, height: 24)
@@ -36,6 +39,7 @@ struct FolderBrowser: View {
                     Image(systemName: "arrow.up.right.square").frame(width: 24, height: 24)
                 }.help("Open in Finder").accessibilityLabel("Open in Finder")
             }
+            Divider()
             if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).padding() }
             if !entries.isEmpty {
             ScrollView {
@@ -76,7 +80,8 @@ struct FolderBrowser: View {
         }
         .padding(14)
         .frame(width: cellWidth * 3 + 8 + 28)
-        .background(.ultraThinMaterial)
+        .background(DockTheme.canvas)
+        .tint(DockTheme.accent)
         .preferredColorScheme(.dark)
         .task(id: directory) {
             do {
