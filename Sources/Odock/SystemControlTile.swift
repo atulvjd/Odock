@@ -137,7 +137,7 @@ struct SystemControlPanel: View {
             if let failure { Text(failure).font(.caption).foregroundStyle(.orange) }
             Text("Media and brightness buttons send macOS hardware-key commands and require Accessibility access. Availability depends on your keyboard, display, and active player.")
                 .font(.caption2).foregroundStyle(.secondary)
-        }.padding(18).frame(width: 360).background(DockTheme.panel).preferredColorScheme(.dark)
+        }.padding(18).frame(width: 360).background(DockTheme.canvas).tint(DockTheme.accent).preferredColorScheme(.dark)
         .onAppear { refresh() }
         .popover(isPresented: $showingWiFi) { WiFiPanel() }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in refresh() }
