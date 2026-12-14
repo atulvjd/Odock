@@ -37,6 +37,7 @@ struct SmartFolderBrowser: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
+                StudioIcon(symbol: "folder.badge.gearshape", selected: true)
                 Text(item.name).font(.headline)
                 Spacer()
                 Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }.help("Refresh")
@@ -62,6 +63,9 @@ struct SmartFolderBrowser: View {
                 }.frame(maxHeight: 300)
             }
         }.padding(14).frame(width: 340)
+        .background(DockTheme.canvas)
+        .tint(DockTheme.accent)
+        .preferredColorScheme(.dark)
         .task { await reload() }
     }
 
