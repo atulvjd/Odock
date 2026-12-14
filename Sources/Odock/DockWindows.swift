@@ -34,7 +34,7 @@ struct DockStrip: View {
         .overlay(alignment: .bottom) {
             if dropAtEnd && dropBefore == nil {
                 Text(dock.items.isEmpty ? "Drop here" : "Drop at end").font(.caption2.bold())
-                    .padding(5).background(.purple, in: Capsule()).allowsHitTesting(false)
+                    .padding(5).foregroundStyle(.black).background(DockTheme.accent, in: Capsule()).allowsHitTesting(false)
             }
         }
         .contextMenu {
@@ -114,13 +114,13 @@ struct DockStrip: View {
         }
             }
             }
-            .background { if !item.name.isEmpty { HoverName(name: item.name, edge: dock.edge) } }
+            .background { if !item.name.isEmpty && !store.arranging { HoverName(name: item.name, edge: dock.edge) } }
             .accessibilityLabel(item.name)
             .frame(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap)
             .overlay {
                 if store.arranging && store.selectedID == dock.id {
-                    RoundedRectangle(cornerRadius: 10).fill(.purple.opacity(0.12))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.purple.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4])))
+                    RoundedRectangle(cornerRadius: 10).fill(DockTheme.accent.opacity(0.10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(DockTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [4])))
                         .onDrag {
                             store.draggingItemID = item.id
                             return NSItemProvider(object: URL(string: "odock-item://move/\(item.id.uuidString)?profile=\(store.activeProfileID?.uuidString ?? "")")! as NSURL)
@@ -137,9 +137,9 @@ struct DockStrip: View {
             }
             .overlay(alignment: .topLeading) {
                 if dropBefore == item.id {
-                    RoundedRectangle(cornerRadius: 10).stroke(.purple, lineWidth: 3)
+                    RoundedRectangle(cornerRadius: 10).stroke(DockTheme.accent, lineWidth: 2)
                         .overlay(alignment: .top) {
-                            Text("Insert before").font(.system(size: 9, weight: .bold)).padding(3).background(.purple, in: Capsule())
+                            Text("Insert before").font(.system(size: 9, weight: .bold)).padding(4).foregroundStyle(.black).background(DockTheme.accent, in: Capsule())
                         }.allowsHitTesting(false)
                 }
             }
@@ -194,6 +194,8 @@ struct AnimatedDockStrip: View {
                 }
                 .padding(.horizontal, 4)
                 .background(.regularMaterial, in: Capsule())
+                .foregroundStyle(.primary)
+                .tint(DockAppearance.accent(dock.accentName))
                 .overlay(Capsule().strokeBorder(.primary.opacity(0.12)))
                 .frame(height: DockPages.navigationHeight)
             }
