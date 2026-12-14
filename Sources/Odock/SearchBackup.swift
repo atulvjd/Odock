@@ -148,7 +148,7 @@ struct DockCommandSearch: View {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).accessibilityLabel("Clear search")
                 }
-            }.padding(18)
+            }.padding(18).background(DockTheme.sidebar)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -168,7 +168,7 @@ struct DockCommandSearch: View {
                                     }
                                 }
                                 .padding(8)
-                                .background(selection == index ? Color.accentColor.opacity(0.16) : .clear,
+                                .background(selection == index ? DockTheme.accent.opacity(0.14) : .clear,
                                             in: RoundedRectangle(cornerRadius: 9))
                                 .contentShape(Rectangle())
                             }
@@ -194,9 +194,12 @@ struct DockCommandSearch: View {
                 Text("\(matches.count) results")
                 Spacer()
                 Text("↑ ↓ Select    ↵ Open    Esc Close")
-            }.font(.caption).foregroundStyle(.secondary).padding(12)
+            }.font(.caption).foregroundStyle(.secondary).padding(12).background(DockTheme.sidebar)
         }
         .frame(width: 600, height: 440)
+        .background(DockTheme.canvas)
+        .tint(DockTheme.accent)
+        .preferredColorScheme(.dark)
         .onAppear { focused = true }
         .onExitCommand { close() }
     }
