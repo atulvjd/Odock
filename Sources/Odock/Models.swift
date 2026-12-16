@@ -116,6 +116,8 @@ struct DockItem: Identifiable, Codable, Equatable {
     var customImage: Data? = nil
     var customColor: String? = nil
     var categoryCollapsed: Bool? = nil
+    var separatorSpacing: Double? = nil
+    var separatorThickness: Double? = nil
     var focusMinutes: Int? = nil
     var clockZones: [String]? = nil
     var clock24Hour: Bool? = nil
@@ -125,6 +127,8 @@ struct DockItem: Identifiable, Codable, Equatable {
     var keyLabel: String {
         (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + shortcutLabel
     }
+    var isPlainDivider: Bool { kind == .separator && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var isDockIcon: Bool { kind != .separator && kind != .spacer && kind != .widget }
 }
 
 enum DockAnimationStyle: String, Codable, CaseIterable, Identifiable {
@@ -137,6 +141,14 @@ enum DockAnimationStyle: String, Codable, CaseIterable, Identifiable {
         case .instant: return "Instant"
         }
     }
+}
+
+struct DockDisplayOverrides: Codable, Equatable {
+    var iconSize: Double?
+    var offset: Double?
+    var revealDelay: Double?
+
+    var isEmpty: Bool { iconSize == nil && offset == nil && revealDelay == nil }
 }
 
 struct DockConfiguration: Identifiable, Codable, Equatable {
@@ -155,12 +167,15 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var autoArrange = false
     var edgeGap: Double = 16
     var itemGap: Double = 8
+    var groupSpacing: Double? = nil
     var dockStyle = "glass"
     var liquidGlassUsesSystemAccent = false
     var accentName = "violet"
     var backgroundOpacity: Double = 1
     var cornerRadius: Double = 20
     var magnification: Double = 1.12
+    var magnificationNeighbors = 1
+    var displayOverrides: [String: DockDisplayOverrides] = [:]
     var automaticallyHides = true
     var animatesAppLaunch = true
     var recentAppCount = 0
@@ -178,11 +193,21 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var revealDelay: Double = 0.2
     var animationDuration: Double = 0.3
     var hideDelay: Double = 0.15
+
+    func onDisplay(_ identifier: String?) -> Self {
+        guard let identifier, let overrides = displayOverrides[identifier] else { return self }
+        var result = self
+        if let size = overrides.iconSize { result.iconSize = min(64, max(28, size)) }
+        if let offset = overrides.offset { result.offset = min(400, max(-400, offset)) }
+        if let delay = overrides.revealDelay { result.revealDelay = min(1.5, max(0, delay)) }
+        return result
+    }
 }
 
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
         case automaticallyHides, animatesAppLaunch, recentAppCount
+        case groupSpacing, magnificationNeighbors, displayOverrides
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
         case surfacePadding, hoverHighlightStrength, controlTileOpacity, indicatorScale
         case colorMode, controlTileStyle, hoverHighlight, indicatorStyle, indicatorUsesAccent
@@ -212,6 +237,9 @@ extension DockConfiguration {
         animatesAppLaunch = try values.decodeIfPresent(Bool.self, forKey: .animatesAppLaunch) ?? true
         recentAppCount = min(6, max(0, try values.decodeIfPresent(Int.self, forKey: .recentAppCount) ?? 0))
         magnification = min(1.5, max(1, try values.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.12))
+        magnificationNeighbors = min(3, max(0, try values.decodeIfPresent(Int.self, forKey: .magnificationNeighbors) ?? 1))
+        groupSpacing = try values.decodeIfPresent(Double.self, forKey: .groupSpacing).map { min(68, max(0, $0)) }
+        displayOverrides = try values.decodeIfPresent([String: DockDisplayOverrides].self, forKey: .displayOverrides) ?? [:]
         surfacePadding = try values.decodeIfPresent(Double.self, forKey: .surfacePadding).map { min(24, max(4, $0)) }
         hoverHighlightStrength = try values.decodeIfPresent(Double.self, forKey: .hoverHighlightStrength).map { min(0.3, max(0, $0)) }
         controlTileOpacity = try values.decodeIfPresent(Double.self, forKey: .controlTileOpacity).map { min(0.3, max(0, $0)) }
@@ -236,6 +264,11 @@ extension DockConfiguration {
 struct DockHoverTiming {
     private(set) var visible = false
     private var pendingSince: TimeInterval?
+
+    mutating func revealImmediately() {
+        visible = true
+        pendingSince = nil
+    }
 
     mutating func update(hovered: Bool, suspended: Bool, now: TimeInterval, revealDelay: TimeInterval, hideDelay: TimeInterval) -> Bool {
         if suspended {
@@ -263,6 +296,25 @@ enum DockMotion {
         case .top: return CGSize(width: 0, height: -size.height)
         case .bottom: return CGSize(width: 0, height: size.height)
         }
+    }
+}
+
+enum DockPopoverPlacement {
+    static func side(for edge: Edge, anchor: CGRect, screen: CGRect, size: CGSize) -> Edge {
+        let left = (Edge.left, anchor.minX - screen.minX, size.width)
+        let right = (Edge.right, screen.maxX - anchor.maxX, size.width)
+        let top = (Edge.top, screen.maxY - anchor.maxY, size.height)
+        let bottom = (Edge.bottom, anchor.minY - screen.minY, size.height)
+        let preferences: [(Edge, CGFloat, CGFloat)]
+        switch edge {
+        case .left: preferences = [right, left, top, bottom]
+        case .right: preferences = [left, right, top, bottom]
+        case .top: preferences = [bottom, top, right, left]
+        case .bottom: preferences = [top, bottom, right, left]
+        }
+        return preferences.first { $0.1 >= $0.2 + 12 }?.0
+            ?? preferences.max { $0.1 / max(1, $0.2) < $1.1 / max(1, $1.2) }?.0
+            ?? edge
     }
 }
 
@@ -297,6 +349,16 @@ enum DockDisplays {
     static func indices(selection: Int, count: Int) -> [Int] {
         guard count > 0 else { return [] }
         return selection == -1 ? Array(0..<count) : [min(max(0, selection), count - 1)]
+    }
+
+    static func displayID(_ screen: NSScreen) -> CGDirectDisplayID? {
+        screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+    }
+
+    static func identifier(_ screen: NSScreen) -> String? {
+        guard let id = displayID(screen) else { return nil }
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return String(id) }
+        return CFUUIDCreateString(nil, uuid) as String
     }
 }
 

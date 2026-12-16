@@ -1,5 +1,12 @@
 import Foundation
 
+enum DockNavigationDirection {
+    case left, right, up, down
+
+    var step: Int { self == .left || self == .up ? -1 : 1 }
+    var horizontal: Bool { self == .left || self == .right }
+}
+
 struct DockGrid {
     struct Placement {
         let id: UUID
@@ -7,6 +14,7 @@ struct DockGrid {
         let column: Int
         let columns: Int
         let rows: Int
+        let group: Int
     }
     let columns: Int
     let rows: Int
@@ -16,11 +24,53 @@ struct DockGrid {
     let gap: CGFloat
     let unit: CGFloat
     let placements: [Placement]
+    private let columnOffsets: [CGFloat]
+    private let rowOffsets: [CGFloat]
+    private let itemLookup: [UUID: DockItem]
     var usedColumns: Int { placements.map { $0.column + $0.columns }.max() ?? 1 }
-    var contentSize: CGSize { CGSize(width: CGFloat(compactWidth ? usedColumns : columns) * unit - gap, height: CGFloat(rows) * unit - gap) }
-    var panelSize: CGSize { CGSize(width: CGFloat(compactWidth ? usedColumns : columns) * unit - gap + 2 * surfacePadding + 12, height: CGFloat(visibleRows) * unit - gap + 2 * surfacePadding + 12) }
+    var contentSize: CGSize { CGSize(width: columnOffsets[compactWidth ? usedColumns : columns] - gap, height: rowOffsets[rows] - gap) }
+    var panelSize: CGSize { CGSize(width: contentSize.width + 2 * surfacePadding + 12, height: contentSize.height + 2 * surfacePadding + 12) }
+    var focusable: [Placement] {
+        placements.filter {
+            guard let item = itemLookup[$0.id] else { return false }
+            return item.kind != .spacer && !item.isPlainDivider
+        }
+    }
 
-    init(_ dock: DockConfiguration, compactWidth: Bool = false, maximumSeparatorSpan: Int? = nil) {
+    func frame(for placement: Placement) -> CGRect {
+        let x = columnOffsets[placement.column]
+        let y = rowOffsets[placement.row]
+        return CGRect(x: x, y: y, width: columnOffsets[placement.column + placement.columns] - x - gap,
+                      height: rowOffsets[placement.row + placement.rows] - y - gap)
+    }
+
+    func icon(at point: CGPoint) -> UUID? {
+        placements.first { itemLookup[$0.id]?.isDockIcon == true && frame(for: $0).contains(point) }?.id
+    }
+
+    func magnification(for placement: Placement, hovered: UUID?, amount: Double, neighbors: Int) -> CGFloat {
+        guard itemLookup[placement.id]?.isDockIcon == true,
+              let hovered, let source = placements.first(where: { $0.id == hovered }), source.group == placement.group else { return 1 }
+        let distance = hypot(Double(placement.column - source.column), Double(placement.row - source.row))
+        guard distance <= Double(neighbors) else { return 1 }
+        return 1 + (amount - 1) * (1 - distance / Double(neighbors + 1))
+    }
+
+    func focus(from id: UUID, toward direction: DockNavigationDirection) -> UUID? {
+        guard let current = placements.first(where: { $0.id == id }) else { return focusable.first?.id }
+        let origin = frame(for: current)
+        return focusable.compactMap { candidate -> (id: UUID, score: CGFloat)? in
+            let destination = frame(for: candidate)
+            let dx = destination.midX - origin.midX
+            let dy = destination.midY - origin.midY
+            let along = (direction.horizontal ? dx : dy) * CGFloat(direction.step)
+            guard along > 0 else { return nil }
+            let across = abs(direction.horizontal ? dy : dx)
+            return (candidate.id, along + across * 2)
+        }.min { $0.score < $1.score }?.id
+    }
+
+    init(_ dock: DockConfiguration, compactWidth: Bool = false, maximumSeparatorSpan: Int? = nil, separatorLimit: CGFloat? = nil) {
         self.compactWidth = compactWidth
         surfacePadding = dock.surfacePadding ?? 10
         gap = dock.itemGap
@@ -40,6 +90,7 @@ struct DockGrid {
         var result: [Placement] = []
         var lastRow = 1
         var categoryStart = 0
+        var group = 0
         for item in visibleItems {
             let width = item.kind == .separator && dock.edge.vertical ? min(columns, maximumSeparatorSpan ?? columns) : min(columns, max(1, item.columnSpan ?? (item.kind == .widget ? 2 : 1)))
             let height = min(4, max(1, item.rowSpan ?? 1))
@@ -53,9 +104,12 @@ struct DockGrid {
                 let cells = (row..<(row + height)).flatMap { r in (column..<(column + width)).map { r * columnCount + $0 } }
                 if column + width <= columns && cells.allSatisfy({ !occupied.contains($0) }) {
                     occupied.formUnion(cells)
-                    result.append(Placement(id: item.id, row: row, column: column, columns: width, rows: height))
+                    result.append(Placement(id: item.id, row: row, column: column, columns: width, rows: height, group: group))
                     lastRow = max(lastRow, row + height)
-                    if item.kind == .separator { categoryStart = dock.edge.vertical ? (row + height) * columns : index + width }
+                    if item.kind == .separator {
+                        categoryStart = dock.edge.vertical ? (row + height) * columns : index + width
+                        group += 1
+                    }
                     break
                 }
                 index += 1
@@ -64,6 +118,38 @@ struct DockGrid {
         placements = result
         rows = lastRow
         visibleRows = rows
+        let items = Dictionary(visibleItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        itemLookup = items
+        let cellSize = CGFloat(dock.iconSize + 4)
+        let vertical = dock.edge.vertical
+        var columns = Array(repeating: cellSize, count: columnCount)
+        var rowSizes = Array(repeating: cellSize, count: lastRow)
+        let dividerTracks = Dictionary(grouping: result.filter {
+            items[$0.id]?.isPlainDivider == true && (vertical ? $0.rows : $0.columns) == 1
+        }, by: { vertical ? $0.row : $0.column })
+        for (index, dividers) in dividerTracks {
+            let shared = result.contains { placement in
+                let start = vertical ? placement.row : placement.column
+                let span = vertical ? placement.rows : placement.columns
+                return (start..<(start + span)).contains(index) && !dividers.contains { $0.id == placement.id }
+            }
+            let size = dividers.map { divider -> CGFloat in
+                guard let item = items[divider.id], let spacing = item.separatorSpacing ?? dock.groupSpacing else { return cellSize }
+                let requested = CGFloat(min(68, max(0, spacing)))
+                let thickness = CGFloat(min(5, max(1, item.separatorThickness ?? 1)))
+                let desired = shared ? cellSize + requested : thickness + requested
+                return max(shared ? cellSize : thickness, min(desired, separatorLimit ?? desired))
+            }.max() ?? cellSize
+            if vertical { rowSizes[index] = size } else { columns[index] = size }
+        }
+        columnOffsets = Self.offsets(for: columns, gap: dock.itemGap)
+        rowOffsets = Self.offsets(for: rowSizes, gap: dock.itemGap)
+    }
+
+    private static func offsets(for sizes: [CGFloat], gap: CGFloat) -> [CGFloat] {
+        var positions: [CGFloat] = [0]
+        for size in sizes { positions.append(positions[positions.count - 1] + size + gap) }
+        return positions
     }
 }
 
@@ -101,8 +187,9 @@ struct DockPages {
                 if (item.rowSpan ?? 1) > rowCapacity { rendered.rowSpan = rowCapacity }
                 return rendered
             } : items
+            let separatorLimit = (dock.edge.vertical ? availableHeight : limit.width) - 2 * full.surfacePadding - 12
             return Page(dock: configuration, grid: DockGrid(configuration, compactWidth: true,
-                maximumSeparatorSpan: constrained ? columnCapacity : nil))
+                maximumSeparatorSpan: constrained ? columnCapacity : nil, separatorLimit: constrained ? separatorLimit : nil))
         }
 
         func fits(_ grid: DockGrid, height: CGFloat) -> Bool {

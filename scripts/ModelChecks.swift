@@ -176,6 +176,53 @@ struct ModelChecks {
         precondition(horizontalCategories.placements[1].row == 0, "Horizontal dividers must remain inline when space is available")
         precondition(horizontalCategories.placements[2].column > horizontalCategories.placements[1].column, "Horizontal categories must retain their item order")
 
+        var polished = DockConfiguration(name: "Polished", edge: .left)
+        polished.gridColumns = 1
+        let first = DockItem(name: "First", kind: .website, target: "https://example.org")
+        let second = DockItem(name: "Second", kind: .application, target: "/Applications/Test.app")
+        var line = DockItem(name: "", kind: .separator, target: "")
+        line.separatorThickness = 2
+        let third = DockItem(name: "Third", kind: .shortcut, target: "")
+        polished.items = [first, second, line, third]
+        let legacyGrid = DockGrid(polished)
+        precondition(legacyGrid.frame(for: legacyGrid.placements[2]).height == polished.iconSize + 4)
+        polished.groupSpacing = 6
+        var polishedGrid = DockGrid(polished)
+        precondition(polishedGrid.frame(for: polishedGrid.placements[2]).height == 8)
+        precondition(polishedGrid.panelSize.height == legacyGrid.panelSize.height - 40)
+        line.separatorSpacing = 14
+        polished.items[2] = line
+        polishedGrid = DockGrid(polished)
+        precondition(polishedGrid.frame(for: polishedGrid.placements[2]).height == 16, "Individual dividers must override dock spacing")
+        precondition(polishedGrid.focus(from: second.id, toward: .down) == third.id, "Keyboard focus must skip plain dividers")
+        let firstCell = polishedGrid.frame(for: polishedGrid.placements[0])
+        precondition(polishedGrid.icon(at: CGPoint(x: firstCell.midX, y: firstCell.midY)) == first.id)
+        precondition(polishedGrid.icon(at: CGPoint(x: firstCell.midX, y: firstCell.maxY + 1)) == nil, "The item gap must stay outside the hit target")
+        let magnification = polishedGrid.magnification(for: polishedGrid.placements[1], hovered: first.id, amount: 1.4, neighbors: 1)
+        precondition(abs(magnification - 1.2) < 0.001)
+        precondition(polishedGrid.magnification(for: polishedGrid.placements[3], hovered: second.id, amount: 1.4, neighbors: 3) == 1,
+                     "Hover must not carry through a divider")
+        polished.displayOverrides["monitor"] = DockDisplayOverrides(iconSize: 58, offset: 110, revealDelay: 0.7)
+        precondition(polished.onDisplay("monitor").iconSize == 58 && polished.onDisplay("monitor").offset == 110
+                     && polished.onDisplay("monitor").revealDelay == 0.7 && polished.onDisplay("other") == polished)
+        let restoredPolish = try JSONDecoder().decode(DockConfiguration.self, from: JSONEncoder().encode(polished))
+        precondition(restoredPolish == polished)
+        polished.edge = .bottom
+        polished.gridColumns = 4
+        let inline = DockGrid(polished)
+        precondition(inline.frame(for: inline.placements[2]).width == 16)
+        polished.items += [DockItem(name: "Wide", kind: .widget, target: "clock", columnSpan: 4)]
+        let shared = DockGrid(polished)
+        precondition(shared.frame(for: shared.placements[4]).width >= 4 * (polished.iconSize + 4), "A shared divider track must preserve widget size")
+        let narrow = DockPages(dock: polished, limit: CGSize(width: 200, height: 400))
+        precondition(narrow.size.width <= 200 && narrow.pages.allSatisfy { $0.grid.panelSize.width <= 200 })
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        let popup = CGSize(width: 300, height: 220)
+        precondition(DockPopoverPlacement.side(for: .top, anchor: CGRect(x: 150, y: 640, width: 44, height: 44),
+                                              screen: screen, size: popup) == .bottom)
+        precondition(DockPopoverPlacement.side(for: .left, anchor: CGRect(x: 820, y: 240, width: 44, height: 44),
+                                              screen: screen, size: popup) == .left)
+
         let followingDivider = DockItem(name: "Media", kind: .separator, target: "")
         let followingItem = DockItem(name: "Music", kind: .widget, target: "spotify")
         gridDock.items += [followingDivider, followingItem]
