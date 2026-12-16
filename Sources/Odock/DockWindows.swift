@@ -8,7 +8,6 @@ final class DockPanel: NSPanel {
 }
 
 struct DockStrip: View {
-    @Environment(\.colorScheme) private var systemColorScheme
     let dock: DockConfiguration
     let grid: DockGrid
     @ObservedObject var store: DockStore
@@ -23,8 +22,7 @@ struct DockStrip: View {
         ZStack(alignment: .topLeading) { contents }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
         .padding(grid.surfacePadding)
-        .background(DockSurface(dock: dock))
-        .padding(6)
+        .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
             store.insertDropped(urls, into: dock.id)
             dropBefore = nil
@@ -44,7 +42,6 @@ struct DockStrip: View {
                 else { store.selectedID = dock.id; store.arranging = true }
             }
         }
-        .environment(\.colorScheme, dockColorScheme)
         .onChange(of: folder?.id) { _, value in folderChanged(value != nil) }
         .onDisappear { folderChanged(false) }
     }
@@ -56,14 +53,6 @@ struct DockStrip: View {
         case .top: return .bottom
         case .bottom: return .top
         }
-    }
-
-    private var dockColorScheme: ColorScheme {
-        if dock.colorMode == "light" { return .light }
-        if dock.colorMode == "dark" { return .dark }
-        if dock.colorMode == "system" { return systemColorScheme }
-        if #available(macOS 26.0, *), DockSurface.isLiquidGlass(dock.dockStyle) { return systemColorScheme }
-        return .dark
     }
 
     @ViewBuilder private var contents: some View {
@@ -102,7 +91,7 @@ struct DockStrip: View {
             } label: {
                 DockIconFace(item: item, dock: dock, hovered: hovered == item.id)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DockPressStyle())
             .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
             .onHover { hovered = $0 ? item.id : nil }
         .popover(item: Binding(
@@ -164,6 +153,7 @@ final class DockPresentationState: ObservableObject {
 }
 
 struct AnimatedDockStrip: View {
+    @Environment(\.colorScheme) private var systemColorScheme
     let dock: DockConfiguration
     let store: DockStore
     let layout: DockPages
@@ -181,26 +171,23 @@ struct AnimatedDockStrip: View {
             DockStrip(dock: page.dock, grid: page.grid, store: store, settings: settings,
                       folderChanged: { presentation.folderOpen = $0 })
                 .id(pageIndex)
+                .transition(.opacity)
 
             if layout.pages.count > 1 {
                 Spacer(minLength: 0)
-                HStack(spacing: 4) {
-                    pageButton(-1, symbol: "chevron.left", label: "Previous page")
-                    Text("\(pageIndex + 1)/\(layout.pages.count)")
-                        .font(.system(size: 10, weight: .medium)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .accessibilityLabel("Page \(pageIndex + 1) of \(layout.pages.count)")
-                    pageButton(1, symbol: "chevron.right", label: "Next page")
+                Rectangle().fill(.primary.opacity(0.12)).frame(height: 1).padding(.horizontal, 9)
+                DockPageControls(selection: pageIndex, count: layout.pages.count) { next in
+                    presentation.folderOpen = false
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { pageIndex = next }
                 }
-                .padding(.horizontal, 4)
-                .background(.regularMaterial, in: Capsule())
-                .foregroundStyle(.primary)
-                .tint(DockAppearance.accent(dock.accentName))
-                .overlay(Capsule().strokeBorder(.primary.opacity(0.12)))
-                .frame(height: DockPages.navigationHeight)
+                .frame(height: DockPages.navigationHeight - 1)
             }
         }
-        .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
+        .frame(width: max(1, layout.size.width - 12), height: max(1, layout.size.height - 12), alignment: .top)
+        .background(DockSurface(dock: dock))
+        .padding(6)
+        .frame(width: layout.size.width, height: layout.size.height)
+        .environment(\.colorScheme, DockAppearance.colorScheme(for: dock, system: systemColorScheme))
         .offset(x: !presentation.revealed && animates ? hidden.width : 0,
                 y: !presentation.revealed && animates ? hidden.height : 0)
         .opacity(!presentation.revealed && dock.animationStyle == .slideAndFade && animates ? 0 : 1)
@@ -208,17 +195,34 @@ struct AnimatedDockStrip: View {
         .clipped()
     }
 
-    private func pageButton(_ direction: Int, symbol: String, label: String) -> some View {
-        Button {
-            presentation.folderOpen = false
-            pageIndex += direction
-        } label: {
-            Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                .frame(width: 22, height: 24).contentShape(Rectangle())
+}
+
+struct DockPageControls: View {
+    let selection: Int
+    let count: Int
+    let select: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            button(-1, symbol: "chevron.left", title: "Previous page")
+            Text("\(selection + 1)/\(count)")
+                .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.65).foregroundStyle(.secondary)
+                .accessibilityLabel("Page \(selection + 1) of \(count)")
+            button(1, symbol: "chevron.right", title: "Next page")
         }
-        .buttonStyle(.plain)
-        .disabled(!layout.pages.indices.contains(pageIndex + direction))
-        .help(label).accessibilityLabel(label)
+    }
+
+    private func button(_ step: Int, symbol: String, title: String) -> some View {
+        let available = (0..<count).contains(selection + step)
+        return Button { select(selection + step) } label: {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                .frame(minWidth: 16, idealWidth: 22).frame(height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(DockPressStyle())
+        .disabled(!available)
+        .opacity(available ? 1 : 0.35)
+        .help(title).accessibilityLabel(title)
     }
 }
 
