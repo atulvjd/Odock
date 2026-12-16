@@ -15,6 +15,19 @@ enum DockAppearance {
     }
 }
 
+extension DockAppearance {
+    static func colorScheme(for dock: DockConfiguration, system: ColorScheme) -> ColorScheme {
+        switch dock.colorMode {
+        case "light": return .light
+        case "dark": return .dark
+        case "system": return system
+        default:
+            if #available(macOS 26.0, *), DockSurface.isLiquidGlass(dock.dockStyle) { return system }
+            return .dark
+        }
+    }
+}
+
 struct DockSurface: View {
     let dock: DockConfiguration
     @Environment(\.colorScheme) private var colorScheme
@@ -51,6 +64,22 @@ struct DockSurface: View {
     @ViewBuilder private var classicSurface: some View {
         if reduceTransparency || dock.dockStyle == "solid" {
             shape.fill(Color(white: colorScheme == .dark ? 0.10 : 0.94))
+        } else if dock.dockStyle == "prism" {
+            let dark = colorScheme == .dark
+            let accent = DockAppearance.accent(dock.accentName)
+            shape.fill(dark ? .regularMaterial : .thickMaterial)
+                .overlay {
+                    shape.fill(LinearGradient(
+                        colors: [accent.opacity(dark ? 0.23 : 0.16), .clear, .black.opacity(dark ? 0.27 : 0.03)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ))
+                }
+                .overlay {
+                    shape.strokeBorder(LinearGradient(
+                        colors: [.white.opacity(dark ? 0.38 : 0.75), .clear, accent.opacity(0.32)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ), lineWidth: 1)
+                }
         } else if dock.dockStyle == "midnight" {
             shape.fill(LinearGradient(colors: colorScheme == .dark ? [Color(white: 0.14), Color(white: 0.075)] : [Color(white: 0.96), Color(white: 0.84)], startPoint: .topLeading, endPoint: .bottomTrailing))
         } else {
@@ -60,6 +89,7 @@ struct DockSurface: View {
 }
 
 enum DockFinish: String, CaseIterable, Identifiable {
+    case prism = "Prism"
     case graphite = "Graphite"
     case frost = "Frost"
     case paper = "Paper"
@@ -68,10 +98,21 @@ enum DockFinish: String, CaseIterable, Identifiable {
     var id: Self { self }
     var symbol: String {
         switch self {
+        case .prism: return "diamond"
         case .graphite: return "moon"
         case .frost: return "circle.lefthalf.filled"
         case .paper: return "sun.max"
         case .studio: return "sparkles"
+        }
+    }
+
+    var swatch: Color {
+        switch self {
+        case .prism: return Color(red: 0.35, green: 0.72, blue: 0.68)
+        case .graphite: return Color(white: 0.37)
+        case .frost: return Color(red: 0.64, green: 0.77, blue: 0.89)
+        case .paper: return Color(red: 0.93, green: 0.89, blue: 0.81)
+        case .studio: return Color(red: 0.60, green: 0.50, blue: 0.88)
         }
     }
 
@@ -85,6 +126,13 @@ enum DockFinish: String, CaseIterable, Identifiable {
         dock.liquidGlassUsesSystemAccent = false
 
         switch self {
+        case .prism:
+            dock.dockStyle = "prism"
+            dock.colorMode = "system"
+            dock.cornerRadius = 22
+            dock.surfacePadding = 10
+            dock.controlTileStyle = "soft"
+            dock.indicatorStyle = "pill"
         case .graphite:
             dock.dockStyle = "midnight"
             dock.colorMode = "dark"
