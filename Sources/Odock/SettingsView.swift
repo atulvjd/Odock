@@ -13,6 +13,9 @@ struct SettingsView: View {
     @ViewState private var section = "Items"
     @ViewState private var showingGeneral = false
     @ViewState private var itemQuery = ""
+    @ViewState private var drafts: [UUID: DockConfiguration] = [:]
+    @ViewState private var screens = NSScreen.screens
+    @ViewState private var previewDisplayID: String?
 
     private var selectedIndex: Int? { store.docks.firstIndex { $0.id == store.selectedID } }
 
@@ -40,6 +43,10 @@ struct SettingsView: View {
             return !urls.isEmpty
         }
         .onDisappear { store.arranging = false }
+        .onChange(of: store.activeProfileID) { _, _ in drafts.removeAll() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = NSScreen.screens
+        }
         .tint(DockTheme.accent)
         .preferredColorScheme(.dark)
         .frame(minWidth: 900, minHeight: 680)
@@ -202,6 +209,10 @@ struct SettingsView: View {
 
     private func dockDetail(_ index: Int) -> some View {
         let dock = store.docks[index]
+        let config = editableConfiguration(for: dock.id)
+        let previewDock = config.wrappedValue
+        let displays = eligibleDisplays(for: previewDock)
+        let display = displays.first { $0.id == previewDisplayID } ?? displays.first
         let query = itemQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let visibleItems = dock.items.enumerated().filter { _, item in
             query.isEmpty || [item.name, item.kind.title, item.target].contains { $0.localizedCaseInsensitiveContains(query) }
@@ -245,25 +256,34 @@ struct SettingsView: View {
             .padding(.horizontal, 25).padding(.vertical, 21)
             .background(DockTheme.sidebar)
             Rectangle().fill(DockTheme.border).frame(height: 1)
+            if drafts[dock.id] != nil {
+                HStack(spacing: 10) {
+                    Text("Previewing changes").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Discard") { drafts.removeValue(forKey: dock.id) }.buttonStyle(StudioButtonStyle())
+                    Button("Apply to dock") { applyDraft(for: dock.id) }.buttonStyle(StudioButtonStyle(emphasized: true))
+                }
+                .padding(.horizontal, 24).padding(.vertical, 8)
+                Divider()
+            }
             GeometryReader { space in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if section == "Layout" || section == "Appearance" {
+                        if section != "Items" {
                             if space.size.width >= 668 {
                                 HStack(alignment: .top, spacing: 14) {
-                                    arrangementInspector(index)
+                                    arrangementInspector(config)
                                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                                    ModernDockPreview(dock: dock)
+                                    ModernDockPreview(dock: previewDock.onDisplay(display?.id), displaySize: display?.size)
                                         .frame(width: min(260, space.size.width * 0.31))
                                 }
                             } else {
                                 VStack(spacing: 14) {
-                                    ModernDockPreview(dock: dock)
-                                    arrangementInspector(index)
+                                    ModernDockPreview(dock: previewDock.onDisplay(display?.id), displaySize: display?.size)
+                                    arrangementInspector(config)
                                 }
                             }
                         }
-                        if section == "Behavior" { motionControls(index) }
                         if section == "Items" {
 
                         VStack(alignment: .leading, spacing: 14) {
@@ -344,76 +364,127 @@ struct SettingsView: View {
         .background(DockTheme.canvas)
     }
 
-    @ViewBuilder private func arrangementInspector(_ index: Int) -> some View {
-        if section == "Layout" { layoutControls(index) }
-        else { appearanceControls(index) }
+    @ViewBuilder private func arrangementInspector(_ config: Binding<DockConfiguration>) -> some View {
+        if section == "Layout" { layoutControls(config) }
+        else if section == "Appearance" { appearanceControls(config) }
+        else { motionControls(config) }
     }
 
-    private func layoutControls(_ index: Int) -> some View {
-        let dock = store.docks[index]
+    private func editableConfiguration(for id: UUID) -> Binding<DockConfiguration> {
+        let fallback = store.docks.first { $0.id == id } ?? DockConfiguration(name: "", edge: .left)
+        return Binding {
+            let live = store.docks.first { $0.id == id } ?? fallback
+            var draft = drafts[id] ?? withEdgeSettings(live)
+            draft.items = live.items
+            draft.enabled = live.enabled
+            return draft
+        } set: { draft in
+            drafts[id] = draft
+        }
+    }
+
+    private func withEdgeSettings(_ source: DockConfiguration) -> DockConfiguration {
+        var dock = source
+        let group = store.docks.first { $0.id != dock.id && $0.edge == dock.edge && $0.autoArrange }
+        dock.autoArrange = dock.autoArrange || group != nil
+        dock.edgeGap = group?.edgeGap ?? dock.edgeGap
+        return dock
+    }
+
+    private func applyDraft(for id: UUID) {
+        guard var draft = drafts.removeValue(forKey: id),
+              let index = store.docks.firstIndex(where: { $0.id == id }) else { return }
+        var docks = store.docks
+        draft.items = docks[index].items
+        draft.enabled = docks[index].enabled
+        docks[index] = draft
+        for sibling in docks.indices where docks[sibling].edge == draft.edge && sibling != index {
+            docks[sibling].autoArrange = draft.autoArrange
+            if draft.autoArrange { docks[sibling].edgeGap = draft.edgeGap }
+        }
+        store.docks = docks
+    }
+
+    private func eligibleDisplays(for dock: DockConfiguration) -> [DockDisplayChoice] {
+        DockDisplays.indices(selection: dock.screenIndex, count: screens.count).compactMap { index in
+            guard let id = DockDisplays.identifier(screens[index]) else { return nil }
+            return DockDisplayChoice(id: id, name: screens[index].localizedName, size: screens[index].visibleFrame.size)
+        }
+    }
+
+    private func layoutControls(_ config: Binding<DockConfiguration>) -> some View {
+        let dock = config.wrappedValue
         return VStack(alignment: .leading, spacing: 16) {
             sectionTitle("Placement", subtitle: "Choose the display and edge for this dock.")
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Name").font(.caption).foregroundStyle(.secondary)
-                    TextField("Dock name", text: $store.docks[index].name).textFieldStyle(.roundedBorder)
+                    TextField("Dock name", text: config.name).textFieldStyle(.roundedBorder)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Display").font(.caption).foregroundStyle(.secondary)
-                    Picker("Display", selection: $store.docks[index].screenIndex) {
+                    Picker("Display", selection: config.screenIndex) {
                         Text("All displays").tag(-1)
-                        ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { i, screen in
+                        ForEach(Array(screens.enumerated()), id: \.offset) { i, screen in
                             Text(screen.localizedName).tag(i)
                         }
                     }.labelsHidden().frame(minWidth: 150)
                 }
             }
-            Picker("Screen edge", selection: $store.docks[index].edge) {
+            Picker("Screen edge", selection: Binding(get: { config.wrappedValue.edge }, set: { edge in
+                var dock = config.wrappedValue
+                guard dock.edge != edge else { return }
+                dock.edge = edge
+                config.wrappedValue = withEdgeSettings(dock)
+            })) {
                 ForEach(Edge.allCases) { edge in Label(edge.title, systemImage: edge.symbol).tag(edge) }
             }.pickerStyle(.segmented)
-            Toggle("Auto-arrange docks on this edge", isOn: Binding(
-                get: { store.docks.contains { $0.edge == dock.edge && $0.autoArrange } },
-                set: { value in
-                    for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].autoArrange = value }
-                }))
-            if store.docks.contains(where: { $0.edge == dock.edge && $0.autoArrange }) {
+            Toggle("Auto-arrange docks on this edge", isOn: config.autoArrange)
+            if dock.autoArrange {
                 HStack {
                     Text("Dock gap").font(.caption)
-                    Slider(value: Binding(get: { store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16 }, set: { value in
-                        for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].edgeGap = value }
-                    }), in: 0...120, step: 4)
-                    Text("\(Int(store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16)) px").font(.caption.monospacedDigit())
+                    Slider(value: config.edgeGap, in: 0...120, step: 4).accessibilityLabel("Dock gap")
+                    Text("\(Int(dock.edgeGap)) pt").font(.caption.monospacedDigit())
                 }
                 Text("Uses this gap between docks and centers the group. Manual offsets are ignored.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
-                Picker("Columns", selection: $store.docks[index].gridColumns) {
+                Picker("Columns", selection: config.gridColumns) {
                     Text("Auto").tag(0)
                     ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
                 }
-                Picker("Rows per page", selection: Binding(get: { store.docks[index].pageRows ?? 0 }, set: { store.docks[index].pageRows = $0 })) {
+                Picker("Rows per page", selection: Binding(get: { config.wrappedValue.pageRows ?? 0 }, set: { config.wrappedValue.pageRows = $0 })) {
                     Text("Auto").tag(0)
                     ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
                 }
             }
             HStack {
                 Text("Item gap").font(.caption)
-                Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
-                Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
+                Slider(value: config.itemGap, in: 0...32, step: 2).accessibilityLabel("Item gap")
+                Text("\(Int(dock.itemGap)) pt").font(.caption.monospacedDigit())
             }
-            Text("The dock keeps your columns. Use Auto to fit as many rows on each page as the display allows.").font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text("Group spacing").font(.caption)
+                Slider(value: Binding(get: { config.wrappedValue.groupSpacing ?? config.wrappedValue.iconSize + 3 },
+                                      set: { config.wrappedValue.groupSpacing = $0 }), in: 0...68, step: 1)
+                    .accessibilityLabel("Group spacing")
+                Text("\(Int(dock.groupSpacing ?? dock.iconSize + 3)) pt").font(.caption.monospacedDigit())
+            }
+            Text("Group spacing adjusts plain dividers. Edit a divider in Items to give it its own spacing and line thickness.")
+                .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
-                    Slider(value: $store.docks[index].iconSize, in: 28...64, step: 2)
+                    Slider(value: config.iconSize, in: 28...64, step: 2)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { Text("Position offset"); Spacer(); Text("\(Int(dock.offset)) px").foregroundStyle(.secondary) }.font(.caption)
-                    Slider(value: $store.docks[index].offset, in: -400...400, step: 10)
-                        .disabled(store.docks.contains { $0.edge == dock.edge && $0.autoArrange })
+                    Slider(value: config.offset, in: -400...400, step: 10)
+                        .disabled(dock.autoArrange)
                 }
             }
+            DockDisplaySettings(config: config, displays: eligibleDisplays(for: dock), selection: $previewDisplayID)
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -422,7 +493,7 @@ struct SettingsView: View {
                 }
                 Spacer(minLength: 24)
                 VStack(alignment: .leading, spacing: 4) {
-                    Picker("Pause hotkey", selection: $store.docks[index].hotkeyNumber) {
+                    Picker("Pause hotkey", selection: config.hotkeyNumber) {
                         Text("None").tag(0)
                         ForEach(1...9, id: \.self) { number in
                             Text("⌥⌘\(number)").tag(number)
@@ -432,18 +503,20 @@ struct SettingsView: View {
                     Text("Pause or resume hover activation.").font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Text("Press ⌃⌥⌘D to navigate the dock. Use arrow keys to move, Return to open, and Escape to close.")
+                .font(.caption).foregroundStyle(.secondary)
         }.modifier(StudioCard())
     }
 
-    private func appearanceControls(_ index: Int) -> some View {
+    private func appearanceControls(_ config: Binding<DockConfiguration>) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Appearance").font(.headline)
             HStack(spacing: 6) {
                 ForEach(DockFinish.allCases) { finish in
                     Button {
-                        var updated = store.docks[index]
+                        var updated = config.wrappedValue
                         finish.apply(to: &updated)
-                        store.docks[index] = updated
+                        config.wrappedValue = updated
                     } label: {
                         VStack(spacing: 6) {
                             Image(systemName: finish.symbol)
@@ -464,7 +537,7 @@ struct SettingsView: View {
                 }
             }
             Divider()
-            Picker("Theme", selection: $store.docks[index].dockStyle) {
+            Picker("Theme", selection: config.dockStyle) {
                 Text("Frosted glass").tag("glass")
                 Text("Liquid Glass").tag("liquidGlass")
                 Text("Liquid Glass (Clear)").tag("liquidGlassClear")
@@ -472,10 +545,10 @@ struct SettingsView: View {
                 Text("Prism").tag("prism")
                 Text("Solid").tag("solid")
             }
-            if #available(macOS 26.0, *), DockSurface.isLiquidGlass(store.docks[index].dockStyle) {
-                Toggle("Use macOS accent color", isOn: $store.docks[index].liquidGlassUsesSystemAccent)
+            if #available(macOS 26.0, *), DockSurface.isLiquidGlass(config.wrappedValue.dockStyle) {
+                Toggle("Use macOS accent color", isOn: config.liquidGlassUsesSystemAccent)
             } else {
-                Picker("Accent color", selection: $store.docks[index].accentName) {
+                Picker("Accent color", selection: config.accentName) {
                     ForEach(["violet", "blue", "cyan", "green", "orange", "pink", "white"], id: \.self) { name in
                         Text(name.capitalized).tag(name)
                     }
@@ -483,77 +556,81 @@ struct SettingsView: View {
             }
             HStack {
                 Text("Background opacity").font(.caption)
-                Slider(value: $store.docks[index].backgroundOpacity, in: 0.1...1, step: 0.05)
-                Text("\(Int(store.docks[index].backgroundOpacity * 100))%").font(.caption.monospacedDigit())
+                Slider(value: config.backgroundOpacity, in: 0.1...1, step: 0.05)
+                Text("\(Int(config.wrappedValue.backgroundOpacity * 100))%").font(.caption.monospacedDigit())
             }
             HStack {
                 Text("Corner radius").font(.caption)
-                Slider(value: $store.docks[index].cornerRadius, in: 0...40, step: 2)
-                Text("\(Int(store.docks[index].cornerRadius)) px").font(.caption.monospacedDigit())
+                Slider(value: config.cornerRadius, in: 0...40, step: 2)
+                Text("\(Int(config.wrappedValue.cornerRadius)) px").font(.caption.monospacedDigit())
             }
             HStack {
                 Text("Hover magnification").font(.caption)
-                Slider(value: $store.docks[index].magnification, in: 1...1.5, step: 0.05)
-                Text(store.docks[index].magnification.formatted(.number.precision(.fractionLength(2))) + "×").font(.caption.monospacedDigit())
+                Slider(value: config.magnification, in: 1...1.5, step: 0.05).accessibilityLabel("Hover magnification")
+                Text(config.wrappedValue.magnification.formatted(.number.precision(.fractionLength(2))) + "×").font(.caption.monospacedDigit())
             }
+            Picker("Neighboring icons", selection: config.magnificationNeighbors) {
+                Text("Hovered icon only").tag(0)
+                ForEach(1...3, id: \.self) { count in Text("\(count) away").tag(count) }
+            }.disabled(config.wrappedValue.magnification == 1)
             DisclosureGroup("Icon and indicator details") {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Text("Surface padding")
-                        Slider(value: Binding(get: { store.docks[index].surfacePadding ?? 10 }, set: { store.docks[index].surfacePadding = $0 }), in: 4...24, step: 1)
-                        Text("\(Int(store.docks[index].surfacePadding ?? 10)) pt").monospacedDigit()
+                        Slider(value: Binding(get: { config.wrappedValue.surfacePadding ?? 10 }, set: { config.wrappedValue.surfacePadding = $0 }), in: 4...24, step: 1)
+                        Text("\(Int(config.wrappedValue.surfacePadding ?? 10)) pt").monospacedDigit()
                     }
-                    Picker("Appearance", selection: Binding(get: { store.docks[index].colorMode ?? "default" }, set: { store.docks[index].colorMode = $0 })) {
+                    Picker("Appearance", selection: Binding(get: { config.wrappedValue.colorMode ?? "default" }, set: { config.wrappedValue.colorMode = $0 })) {
                         Text("Theme default").tag("default")
                         Text("Follow system").tag("system")
                         Text("Light").tag("light")
                         Text("Dark").tag("dark")
                     }
-                    Picker("System control tiles", selection: Binding(get: { store.docks[index].controlTileStyle ?? "soft" }, set: { store.docks[index].controlTileStyle = $0 })) {
+                    Picker("System control tiles", selection: Binding(get: { config.wrappedValue.controlTileStyle ?? "soft" }, set: { config.wrappedValue.controlTileStyle = $0 })) {
                         Text("Soft").tag("soft")
                         Text("Outline").tag("outline")
                         Text("Icons only").tag("bare")
                     }
-                    Toggle("Highlight hovered icons", isOn: Binding(get: { store.docks[index].hoverHighlight ?? false }, set: { store.docks[index].hoverHighlight = $0 }))
-                    if store.docks[index].hoverHighlight == true {
+                    Toggle("Highlight hovered icons", isOn: Binding(get: { config.wrappedValue.hoverHighlight ?? false }, set: { config.wrappedValue.hoverHighlight = $0 }))
+                    if config.wrappedValue.hoverHighlight == true {
                         HStack {
                             Text("Hover strength")
-                            Slider(value: Binding(get: { store.docks[index].hoverHighlightStrength ?? 0.09 }, set: { store.docks[index].hoverHighlightStrength = $0 }), in: 0...0.3, step: 0.01)
-                            Text("\(Int((store.docks[index].hoverHighlightStrength ?? 0.09) * 100))%").monospacedDigit()
+                            Slider(value: Binding(get: { config.wrappedValue.hoverHighlightStrength ?? 0.09 }, set: { config.wrappedValue.hoverHighlightStrength = $0 }), in: 0...0.3, step: 0.01)
+                            Text("\(Int((config.wrappedValue.hoverHighlightStrength ?? 0.09) * 100))%").monospacedDigit()
                         }
                     }
-                    if (store.docks[index].controlTileStyle ?? "soft") == "soft" {
+                    if (config.wrappedValue.controlTileStyle ?? "soft") == "soft" {
                         HStack {
                             Text("Control tile contrast")
-                            Slider(value: Binding(get: { store.docks[index].controlTileOpacity ?? 0.045 }, set: { store.docks[index].controlTileOpacity = $0 }), in: 0...0.3, step: 0.005)
-                            Text("\(Int((store.docks[index].controlTileOpacity ?? 0.045) * 100))%").monospacedDigit()
+                            Slider(value: Binding(get: { config.wrappedValue.controlTileOpacity ?? 0.045 }, set: { config.wrappedValue.controlTileOpacity = $0 }), in: 0...0.3, step: 0.005)
+                            Text("\(Int((config.wrappedValue.controlTileOpacity ?? 0.045) * 100))%").monospacedDigit()
                         }
                     }
-                    Picker("Running indicator", selection: Binding(get: { store.docks[index].indicatorStyle ?? "pill" }, set: { store.docks[index].indicatorStyle = $0 })) {
+                    Picker("Running indicator", selection: Binding(get: { config.wrappedValue.indicatorStyle ?? "pill" }, set: { config.wrappedValue.indicatorStyle = $0 })) {
                         Text("Pill").tag("pill")
                         Text("Dot").tag("dot")
                         Text("Line").tag("line")
                     }
                     HStack {
                         Text("Indicator size")
-                        Slider(value: Binding(get: { store.docks[index].indicatorScale ?? 1 }, set: { store.docks[index].indicatorScale = $0 }), in: 0.5...2, step: 0.1)
-                        Text((store.docks[index].indicatorScale ?? 1).formatted(.number.precision(.fractionLength(1))) + "×").monospacedDigit()
+                        Slider(value: Binding(get: { config.wrappedValue.indicatorScale ?? 1 }, set: { config.wrappedValue.indicatorScale = $0 }), in: 0.5...2, step: 0.1)
+                        Text((config.wrappedValue.indicatorScale ?? 1).formatted(.number.precision(.fractionLength(1))) + "×").monospacedDigit()
                     }
-                    Toggle("Use accent for running indicators", isOn: Binding(get: { store.docks[index].indicatorUsesAccent ?? false }, set: { store.docks[index].indicatorUsesAccent = $0 }))
+                    Toggle("Use accent for running indicators", isOn: Binding(get: { config.wrappedValue.indicatorUsesAccent ?? false }, set: { config.wrappedValue.indicatorUsesAccent = $0 }))
                 }.padding(.top, 10)
             }
-            Toggle("Show running-app indicators", isOn: $store.docks[index].showRunningIndicators)
+            Toggle("Show running-app indicators", isOn: config.showRunningIndicators)
             Text("Right-click a running app for its windows, Hide, and Quit. Liquid Glass uses the native material on macOS 26 and later. Clear shows more of the background. Earlier versions use frosted glass.")
                 .font(.caption).foregroundStyle(.secondary)
         }.modifier(StudioCard())
     }
 
-    private func motionControls(_ index: Int) -> some View {
+    private func motionControls(_ config: Binding<DockConfiguration>) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             sectionTitle("Reveal and animation", subtitle: "Set when the dock appears and how it moves.")
-            Toggle("Automatically hide and show this dock", isOn: $store.docks[index].automaticallyHides)
-            Toggle("Animate opening apps", isOn: $store.docks[index].animatesAppLaunch)
-            Picker("Recent apps", selection: $store.docks[index].recentAppCount) {
+            Toggle("Automatically hide and show this dock", isOn: config.automaticallyHides)
+            Toggle("Animate opening apps", isOn: config.animatesAppLaunch)
+            Picker("Recent apps", selection: config.recentAppCount) {
                 Text("Off").tag(0)
                 ForEach(1...6, id: \.self) { count in Text("\(count)").tag(count) }
             }
@@ -561,18 +638,18 @@ struct SettingsView: View {
                 .font(.caption).foregroundStyle(.secondary)
             DisclosureGroup("Animation and timing") {
                 VStack(alignment: .leading, spacing: 14) {
-                    Picker("Animation", selection: $store.docks[index].animationStyle) {
+                    Picker("Animation", selection: config.animationStyle) {
                         ForEach(DockAnimationStyle.allCases) { style in Text(style.title).tag(style) }
                     }.pickerStyle(.segmented)
                     timingSlider("Reveal delay", subtitle: "How long to stay at the screen edge before revealing.",
-                                 value: $store.docks[index].revealDelay, range: 0...1.5)
-                        .disabled(!store.docks[index].automaticallyHides)
+                                 value: config.revealDelay, range: 0...1.5)
+                        .disabled(!config.wrappedValue.automaticallyHides)
                     timingSlider("Animation duration", subtitle: "Shorter is faster. Longer is a gentler rise.",
-                                 value: $store.docks[index].animationDuration, range: 0.1...1.2)
-                        .disabled(store.docks[index].animationStyle == .instant)
+                                 value: config.animationDuration, range: 0.1...1.2)
+                        .disabled(config.wrappedValue.animationStyle == .instant)
                     timingSlider("Hide delay", subtitle: "How long to wait after your pointer leaves.",
-                                 value: $store.docks[index].hideDelay, range: 0...1)
-                        .disabled(!store.docks[index].automaticallyHides)
+                                 value: config.hideDelay, range: 0...1)
+                        .disabled(!config.wrappedValue.automaticallyHides)
                 }.padding(.top, 10)
             }
         }.modifier(StudioCard())
@@ -811,9 +888,27 @@ struct ItemEditor: View {
                     ForEach(1...4, id: \.self) { Text("\($0) cells").tag($0) }
                 }
             } else if item.kind == .separator {
-                Toggle("Category collapsed", isOn: Binding(get: { item.categoryCollapsed ?? false }, set: { item.categoryCollapsed = $0 }))
-                .disabled(item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Text("Leave the name empty for a plain divider.").font(.caption).foregroundStyle(.secondary)
+                if item.isPlainDivider {
+                    Toggle("Override group spacing", isOn: Binding(get: { item.separatorSpacing != nil },
+                        set: { item.separatorSpacing = $0 ? 12 : nil }))
+                    if let spacing = item.separatorSpacing {
+                        HStack {
+                            Text("Spacing")
+                            Slider(value: Binding(get: { item.separatorSpacing ?? 12 }, set: { item.separatorSpacing = $0 }),
+                                   in: 0...68, step: 1).accessibilityLabel("Divider spacing")
+                            Text("\(Int(spacing)) pt").monospacedDigit()
+                        }
+                    }
+                    HStack {
+                        Text("Line thickness")
+                        Slider(value: Binding(get: { dividerThickness(item) }, set: { item.separatorThickness = $0 }),
+                               in: 1...5, step: 0.5).accessibilityLabel("Divider line thickness")
+                        Text(Double(dividerThickness(item)).formatted(.number.precision(.fractionLength(1))) + " pt").monospacedDigit()
+                    }
+                } else {
+                    Toggle("Category collapsed", isOn: Binding(get: { item.categoryCollapsed ?? false }, set: { item.categoryCollapsed = $0 }))
+                    Text("Clear the name to make this a plain divider.").font(.caption).foregroundStyle(.secondary)
+                }
             } else if item.kind == .systemControl {
                 Picker("Control", selection: $item.target) {
                     ForEach(SystemControlKind.allCases) { control in Text(control.title).tag(control.rawValue) }
