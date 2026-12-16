@@ -1,10 +1,21 @@
 import AppKit
 import SwiftUI
 import Carbon
+import Combine
 
 final class DockPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+    var keyboardHandler: ((NSEvent) -> Bool)?
+    override var canBecomeKey: Bool { keyboardHandler != nil }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown && keyboardHandler?(event) == true { return }
+        super.sendEvent(event)
+    }
+}
+
+enum DockKeyInput {
+    case move(DockNavigationDirection), tab(Int), page(Int), activate, cancel
 }
 
 struct DockStrip: View {
@@ -12,8 +23,8 @@ struct DockStrip: View {
     let grid: DockGrid
     @ObservedObject var store: DockStore
     let settings: () -> Void
-    var folderChanged: (Bool) -> Void = { _ in }
-    @ViewState private var folder: DockItem? = nil
+    @ObservedObject var presentation: DockPresentationState
+    @ViewState private var detail: DockItem?
     @ViewState private var hovered: UUID? = nil
     @ViewState private var dropBefore: UUID?
     @ViewState private var dropAtEnd = false
@@ -21,6 +32,8 @@ struct DockStrip: View {
     var body: some View {
         ZStack(alignment: .topLeading) { contents }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .modifier(DockHoverTracking(grid: grid, hovered: $hovered))
         .padding(grid.surfacePadding)
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
@@ -42,27 +55,30 @@ struct DockStrip: View {
                 else { store.selectedID = dock.id; store.arranging = true }
             }
         }
-        .onChange(of: folder?.id) { _, value in folderChanged(value != nil) }
-        .onDisappear { folderChanged(false) }
-    }
-
-    private var folderAttachmentEdge: SwiftUI.Edge {
-        switch dock.edge {
-        case .left: return .trailing
-        case .right: return .leading
-        case .top: return .bottom
-        case .bottom: return .top
+        .onChange(of: detail?.id) { old, new in
+            if let old { presentation.setDetail(false, for: old) }
+            if let new { presentation.setDetail(true, for: new) }
+        }
+        .onReceive(presentation.dismissDetails) { detail = nil }
+        .onReceive(presentation.activations) { id in
+            if let item = dock.items.first(where: { $0.id == id }) { activate(item, fromKeyboard: true) }
+        }
+        .onDisappear {
+            if let detail { presentation.setDetail(false, for: detail.id) }
         }
     }
 
     @ViewBuilder private var contents: some View {
         ForEach(dock.items) { item in
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
+            let box = grid.frame(for: placement)
+            let scale = store.arranging ? 1 : grid.magnification(for: placement, hovered: hovered,
+                amount: dock.magnification, neighbors: dock.magnificationNeighbors)
             Group {
             if item.kind == .spacer {
                 Color.clear.contentShape(Rectangle()).accessibilityHidden(true)
-            } else if item.kind == .separator && item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                DockDivider(verticalDock: dock.edge.vertical)
+            } else if item.isPlainDivider {
+                DockDivider(verticalDock: dock.edge.vertical, thickness: dividerThickness(item))
             } else if item.kind == .separator {
                 Button { store.toggleCategory(item.id, dockID: dock.id) } label: {
                 if dock.edge.vertical {
@@ -79,33 +95,45 @@ struct DockStrip: View {
                 }.buttonStyle(.plain)
                 .help(item.categoryCollapsed == true ? "Expand category" : "Collapse category")
             } else if item.kind == .widget {
-                WidgetStackTile(item: item, size: dock.iconSize, dimensions: CGSize(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap), opened: folderChanged)
+                WidgetStackTile(item: item, size: dock.iconSize, dimensions: box.size,
+                                opened: { presentation.setDetail($0, for: item.id) })
             } else if item.kind == .systemControl {
-                SystemControlTile(item: item, size: dock.iconSize, tileStyle: dock.controlTileStyle ?? "soft", tileOpacity: dock.controlTileOpacity ?? 0.045, opened: folderChanged)
+                SystemControlTile(item: item, dock: dock, scale: scale, hovered: hovered == item.id, presentation: presentation)
             } else if item.kind == .application {
-                ApplicationDockItem(item: item, dock: dock, store: store, opened: folderChanged)
+                ApplicationDockItem(item: item, dock: dock, store: store, hovered: hovered == item.id, scale: scale,
+                                    presentation: presentation)
             } else {
-            Button {
-                if item.kind == .smartFolder || (item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target))) { folder = item }
-                else { store.run(item) }
-            } label: {
-                DockIconFace(item: item, dock: dock, hovered: hovered == item.id)
-            }
-            .buttonStyle(DockPressStyle())
-            .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
-            .onHover { hovered = $0 ? item.id : nil }
-        .popover(item: Binding(
-                get: { folder?.id == item.id ? folder : nil },
-                set: { if folder?.id == item.id { folder = $0 } }
-            ), arrowEdge: folderAttachmentEdge) { selected in
-            if selected.kind == .smartFolder { SmartFolderBrowser(item: selected) }
-            else { FolderBrowser(path: selected.target, iconSize: dock.iconSize) }
-        }
+                Button { activate(item) } label: {
+                    DockIconFace(item: item, dock: dock, hovered: hovered == item.id,
+                                 scale: scale, selected: detail?.id == item.id)
+                }
+                .buttonStyle(DockPressStyle())
+                .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
             }
             }
             .background { if !item.name.isEmpty && !store.arranging { HoverName(name: item.name, edge: dock.edge) } }
             .accessibilityLabel(item.name)
-            .frame(width: CGFloat(placement.columns) * grid.unit - grid.gap, height: CGFloat(placement.rows) * grid.unit - grid.gap)
+            .accessibilityAddTraits(presentation.focusedItem == item.id ? [.isSelected] : [])
+            .frame(width: box.width, height: box.height)
+            .contentShape(Rectangle())
+            .background {
+                if item.kind == .file || item.kind == .smartFolder || item.kind == .widget {
+                    DockAnchoredPopover(isPresented: Binding(
+                        get: { detail?.id == item.id },
+                        set: { if !$0 && detail?.id == item.id { detail = nil } }
+                    ), edge: dock.edge, estimatedSize: detailSize(for: item)) {
+                        detailContents(for: item)
+                    }
+                }
+            }
+            .overlay {
+                if presentation.focusedItem == item.id {
+                    RoundedRectangle(cornerRadius: 9).strokeBorder(.background, lineWidth: 4)
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(DockTheme.accent, lineWidth: 2))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .overlay {
                 if store.arranging && store.selectedID == dock.id {
                     RoundedRectangle(cornerRadius: 10).fill(DockTheme.accent.opacity(0.10))
@@ -139,17 +167,72 @@ struct DockStrip: View {
                     }
                 }
             }
-            .offset(x: CGFloat(placement.column) * grid.unit, y: CGFloat(placement.row) * grid.unit)
+            .offset(x: box.minX, y: box.minY)
+            .zIndex(hovered == item.id ? 2 : scale > 1 ? 1 : 0)
             }
         }
 
+    }
+
+    private func activate(_ item: DockItem, fromKeyboard: Bool = false) {
+        switch item.kind {
+        case .application, .systemControl, .spacer: return
+        case .separator:
+            if !item.isPlainDivider { store.toggleCategory(item.id, dockID: dock.id) }
+        case .widget, .smartFolder: detail = detail?.id == item.id ? nil : item
+        default:
+            if item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)) {
+                detail = detail?.id == item.id ? nil : item
+            } else if fromKeyboard {
+                presentation.releaseKeyboard?()
+                DispatchQueue.main.async { store.run(item) }
+            } else {
+                store.run(item)
+            }
+        }
+    }
+
+    private func detailSize(for item: DockItem) -> CGSize {
+        if item.kind == .widget { return CGSize(width: 354, height: 254) }
+        if item.kind == .smartFolder { return CGSize(width: 340, height: 370) }
+        return CGSize(width: 3 * (dock.iconSize + 42) + 36, height: 490)
+    }
+
+    @ViewBuilder private func detailContents(for item: DockItem) -> some View {
+        if item.kind == .widget {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(item.name).font(.headline)
+                WidgetStackTile(item: item, size: dock.iconSize,
+                                dimensions: CGSize(width: 326, height: item.rowSpan == 1 ? 110 : 206))
+            }.padding(14).background(DockTheme.canvas).preferredColorScheme(.dark)
+        } else if item.kind == .smartFolder {
+            SmartFolderBrowser(item: item)
+        } else {
+            FolderBrowser(path: item.target, iconSize: dock.iconSize)
+        }
     }
 }
 
 @MainActor
 final class DockPresentationState: ObservableObject {
     @Published var revealed = false
-    var folderOpen = false
+    @Published var keyboardActive = false
+    @Published var focusedItem: UUID?
+    private(set) var openDetails: Set<UUID> = []
+    let keys = PassthroughSubject<DockKeyInput, Never>()
+    let activations = PassthroughSubject<UUID, Never>()
+    let dismissDetails = PassthroughSubject<Void, Never>()
+    var releaseKeyboard: (() -> Void)?
+
+    func setDetail(_ open: Bool, for item: UUID) {
+        if open { openDetails.insert(item) }
+        else { openDetails.remove(item) }
+    }
+
+    func closeDetails() {
+        dismissDetails.send()
+        openDetails.removeAll()
+    }
 }
 
 struct AnimatedDockStrip: View {
@@ -162,14 +245,11 @@ struct AnimatedDockStrip: View {
     @ObservedObject var presentation: DockPresentationState
     @ViewState private var pageIndex = 0
 
-    private var animates: Bool { dock.animationStyle != .instant && !reduceMotion }
-
     var body: some View {
         let page = layout.pages[pageIndex]
-        let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: layout.size)
         VStack(spacing: 0) {
             DockStrip(dock: page.dock, grid: page.grid, store: store, settings: settings,
-                      folderChanged: { presentation.folderOpen = $0 })
+                      presentation: presentation)
                 .id(pageIndex)
                 .transition(.opacity)
 
@@ -177,8 +257,7 @@ struct AnimatedDockStrip: View {
                 Spacer(minLength: 0)
                 Rectangle().fill(.primary.opacity(0.12)).frame(height: 1).padding(.horizontal, 9)
                 DockPageControls(selection: pageIndex, count: layout.pages.count) { next in
-                    presentation.folderOpen = false
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { pageIndex = next }
+                    changePage(next, step: 1)
                 }
                 .frame(height: DockPages.navigationHeight - 1)
             }
@@ -188,13 +267,65 @@ struct AnimatedDockStrip: View {
         .padding(6)
         .frame(width: layout.size.width, height: layout.size.height)
         .environment(\.colorScheme, DockAppearance.colorScheme(for: dock, system: systemColorScheme))
-        .offset(x: !presentation.revealed && animates ? hidden.width : 0,
-                y: !presentation.revealed && animates ? hidden.height : 0)
-        .opacity(!presentation.revealed && dock.animationStyle == .slideAndFade && animates ? 0 : 1)
-        .animation(animates ? .easeInOut(duration: dock.animationDuration) : nil, value: presentation.revealed)
+        .modifier(DockRevealEffect(dock: dock, size: layout.size, revealed: presentation.revealed, reduceMotion: reduceMotion))
         .clipped()
+        .onChange(of: presentation.keyboardActive, initial: true) { _, active in
+            presentation.focusedItem = active ? page.grid.focusable.first?.id : nil
+            if active && presentation.focusedItem == nil,
+               let next = layout.pages.indices.first(where: { !layout.pages[$0].grid.focusable.isEmpty }) {
+                changePage(next, step: 1)
+            }
+        }
+        .onReceive(presentation.keys, perform: handle)
     }
 
+    private func changePage(_ next: Int, step: Int) {
+        presentation.closeDetails()
+        let focusable = layout.pages[next].grid.focusable
+        presentation.focusedItem = presentation.keyboardActive ? (step < 0 ? focusable.last?.id : focusable.first?.id) : nil
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { pageIndex = next }
+    }
+
+    private func advancePage(_ step: Int, wrapping: Bool = false) {
+        let count = layout.pages.count
+        for distance in 1...count {
+            let target = pageIndex + step * distance
+            if !wrapping && !layout.pages.indices.contains(target) { return }
+            let index = (target + count) % count
+            if !layout.pages[index].grid.focusable.isEmpty {
+                changePage(index, step: step)
+                return
+            }
+        }
+    }
+
+    private func handle(_ input: DockKeyInput) {
+        guard presentation.keyboardActive else { return }
+        if !presentation.openDetails.isEmpty {
+            if case .cancel = input { presentation.closeDetails() }
+            return
+        }
+        let grid = layout.pages[pageIndex].grid
+        switch input {
+        case .cancel: presentation.releaseKeyboard?()
+        case .activate:
+            if let item = presentation.focusedItem { presentation.activations.send(item) }
+        case .page(let step): advancePage(step)
+        case .tab(let step):
+            let items = grid.focusable.map(\.id)
+            if let id = presentation.focusedItem, let index = items.firstIndex(of: id), items.indices.contains(index + step) {
+                presentation.focusedItem = items[index + step]
+            } else { advancePage(step, wrapping: true) }
+        case .move(let direction):
+            if let id = presentation.focusedItem, let next = grid.focus(from: id, toward: direction) {
+                presentation.focusedItem = next
+            } else if presentation.focusedItem == nil, let first = grid.focusable.first {
+                presentation.focusedItem = first.id
+            } else if direction.horizontal != dock.edge.vertical {
+                advancePage(direction.step)
+            }
+        }
+    }
 }
 
 struct DockPageControls: View {
@@ -239,6 +370,7 @@ final class DockWindowManager {
     private var panels: [DockInstance: DockPanel] = [:]
     private var frames: [DockInstance: NSRect] = [:]
     private var screenFrames: [DockInstance: NSRect] = [:]
+    private var configurations: [DockInstance: DockConfiguration] = [:]
     private var presentations: [DockInstance: DockPresentationState] = [:]
     private var hoverTiming: [DockInstance: DockHoverTiming] = [:]
     private var pendingHide: [DockInstance: DispatchWorkItem] = [:]
@@ -248,6 +380,10 @@ final class DockWindowManager {
     private var nextFullscreenCheck: TimeInterval = 0
     private var contextTimer: Timer?
     private var contextHiddenItems: [UUID: Set<UUID>] = [:]
+    private var keyboardInstance: DockInstance?
+    private weak var previousKeyWindow: NSWindow?
+    private var previousFrontApp: pid_t?
+    private var dismissedKeyboardDock: DockInstance?
 
     private func hiddenItems() -> [UUID: Set<UUID>] {
         let needsCalendar = store.docks.contains { dock in
@@ -331,6 +467,7 @@ final class DockWindowManager {
     }
 
     func reload() {
+        stopKeyboard()
         renderedArrangementMode = store.arranging
         pendingHide.values.forEach { $0.cancel() }
         pendingHide.removeAll()
@@ -338,6 +475,7 @@ final class DockWindowManager {
         panels.removeAll()
         frames.removeAll()
         screenFrames.removeAll()
+        configurations.removeAll()
         presentations.removeAll()
         hoverTiming.removeAll()
         hotkeys.forEach { UnregisterEventHotKey($0) }
@@ -345,11 +483,13 @@ final class DockWindowManager {
         hotkeyDocks.removeAll()
         let screens = NSScreen.screens
         guard !screens.isEmpty else { return }
-        for (key, identifier) in [(UInt32(35), UInt32(1000)), (UInt32(4), UInt32(1001)), (UInt32(49), UInt32(1002))] {
+        let globalHotkeys = [(kVK_ANSI_P, 1000), (kVK_ANSI_H, 1001), (kVK_Space, 1002), (kVK_ANSI_D, 1003)]
+        for (key, identifier) in globalHotkeys {
             var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(key, UInt32(cmdKey | optionKey | controlKey), EventHotKeyID(signature: 0x4F444F43, id: identifier), GetApplicationEventTarget(), 0, &ref)
+            let status = RegisterEventHotKey(UInt32(key), UInt32(cmdKey | optionKey | controlKey), EventHotKeyID(signature: 0x4F444F43, id: UInt32(identifier)), GetApplicationEventTarget(), 0, &ref)
             if status == noErr, let ref { hotkeys.append(ref) }
-            else { store.error = "A profile or presentation hotkey is already in use." }
+            else if identifier == 1003 { store.error = "The dock navigation shortcut ⌃⌥⌘D is already in use." }
+            else { store.error = "A profile, presentation, or search hotkey is already in use." }
         }
         contextHiddenItems = hiddenItems()
         let active = store.docks.filter(\.enabled).compactMap { dock -> DockConfiguration? in
@@ -364,88 +504,176 @@ final class DockWindowManager {
             }
             return displayed.items.isEmpty && !hidden.isEmpty ? nil : displayed
         }
-        for dock in active {
-            if dock.hotkeyNumber > 0 && dock.hotkeyNumber <= 9 {
+        let displayIdentifiers = screens.map(DockDisplays.identifier)
+        for configuredDock in active {
+            if configuredDock.hotkeyNumber > 0 && configuredDock.hotkeyNumber <= 9 {
                 let codes: [UInt32] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
                 let identifier = UInt32(hotkeyDocks.count + 1)
                 var ref: EventHotKeyRef?
-                let status = RegisterEventHotKey(codes[dock.hotkeyNumber - 1], UInt32(cmdKey | optionKey), EventHotKeyID(signature: 0x4F444F43, id: identifier), GetApplicationEventTarget(), 0, &ref)
-                if status == noErr, let ref { hotkeys.append(ref); hotkeyDocks[identifier] = dock.id }
-                else { store.error = "The hotkey ⌥⌘\(dock.hotkeyNumber) for \(dock.name) is already in use. Choose another hotkey." }
+                let status = RegisterEventHotKey(codes[configuredDock.hotkeyNumber - 1], UInt32(cmdKey | optionKey), EventHotKeyID(signature: 0x4F444F43, id: identifier), GetApplicationEventTarget(), 0, &ref)
+                if status == noErr, let ref { hotkeys.append(ref); hotkeyDocks[identifier] = configuredDock.id }
+                else { store.error = "The hotkey ⌥⌘\(configuredDock.hotkeyNumber) for \(configuredDock.name) is already in use. Choose another hotkey." }
             }
-            for screenIndex in DockDisplays.indices(selection: dock.screenIndex, count: screens.count) {
-            let instance = DockInstance(dockID: dock.id, screenIndex: screenIndex)
-            let screen = screens[screenIndex]
-            let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
-            let rect = screen.visibleFrame
-            let vertical = dock.edge.vertical
-            let available = vertical ? rect.height : rect.width
-            let crossLimit = max(1, (vertical ? rect.width : rect.height) - 4)
-            let automatic = siblings.first(where: \.autoArrange)
-            let gap: CGFloat = automatic?.edgeGap ?? 8
-            // Reserve space for a pager so a large dock can keep every item reachable.
-            let desired = siblings.map { sibling -> CGFloat in
-                let size = DockGrid(sibling, compactWidth: true).panelSize
-                return vertical ? size.height + DockPages.navigationHeight : max(82, size.width)
-            }
-            let budgets = DockEdgeArrangement.distribute(lengths: desired, available: available, minimumGap: gap)
-            guard let index = siblings.firstIndex(where: { $0.id == dock.id }), budgets.indices.contains(index) else { continue }
-            let layouts = zip(siblings, budgets).map { sibling, budget in
-                DockPages(dock: sibling, limit: CGSize(
-                    width: vertical ? crossLimit : budget.length,
-                    height: vertical ? budget.length : crossLimit
-                ))
-            }
-            let usedLengths = layouts.map { vertical ? $0.size.height : $0.size.width }
-            let slots = DockEdgeArrangement.distribute(lengths: usedLengths, available: available, minimumGap: gap)
-            // Use the actual packed sizes for placement. Each size already fits its budget.
-            let layout = layouts[index]
-            let slot = slots[index]
-            let lower = index > 0 ? slots[index - 1].origin + slots[index - 1].length + gap / 2 : 0
-            let upper = index + 1 < slots.count ? slots[index + 1].origin - slot.length - gap / 2 : available - slot.length
-            let position = automatic != nil ? slot.origin : min(max(slot.origin + dock.offset, min(lower, slot.origin)), max(upper, slot.origin))
-            let short = vertical ? layout.size.width : layout.size.height
-            let long = vertical ? layout.size.height : layout.size.width
-            let frame: NSRect
-            switch dock.edge {
-            case .left: frame = NSRect(x: rect.minX + 4, y: rect.minY + position, width: short, height: long)
-            case .right: frame = NSRect(x: rect.maxX - short - 4, y: rect.minY + position, width: short, height: long)
-            case .top: frame = NSRect(x: rect.minX + position, y: rect.maxY - short - 4, width: long, height: short)
-            case .bottom: frame = NSRect(x: rect.minX + position, y: rect.minY + 4, width: long, height: short)
-            }
-            let panel = DockPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            panel.isFloatingPanel = true
-            panel.level = .floating
-            panel.backgroundColor = .clear
-            panel.isOpaque = false
-            panel.hasShadow = true
-            panel.hidesOnDeactivate = false
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            let presentation = DockPresentationState()
-            let content = AnimatedDockStrip(dock: dock, store: store, layout: layout,
-                reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                settings: { [weak self] in
-                self?.store.selectedID = dock.id
-                self?.settings()
-            }, presentation: presentation)
-            panel.contentView = NSHostingView(rootView: content)
-            panel.setFrame(frame, display: true)
-            panels[instance] = panel
-            frames[instance] = frame
-            screenFrames[instance] = screen.frame
-            presentations[instance] = presentation
+            for screenIndex in DockDisplays.indices(selection: configuredDock.screenIndex, count: screens.count) {
+                let instance = DockInstance(dockID: configuredDock.id, screenIndex: screenIndex)
+                let screen = screens[screenIndex]
+                let dock = configuredDock.onDisplay(displayIdentifiers[screenIndex])
+                let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
+                    .map { $0.onDisplay(displayIdentifiers[screenIndex]) }
+                let rect = screen.visibleFrame
+                let vertical = dock.edge.vertical
+                let available = vertical ? rect.height : rect.width
+                let crossLimit = max(1, (vertical ? rect.width : rect.height) - 4)
+                let automatic = siblings.first(where: \.autoArrange)
+                let gap: CGFloat = automatic?.edgeGap ?? 8
+                // Reserve space for a pager so a large dock can keep every item reachable.
+                let desired = siblings.map { sibling -> CGFloat in
+                    let size = DockGrid(sibling, compactWidth: true).panelSize
+                    return vertical ? size.height + DockPages.navigationHeight : max(82, size.width)
+                }
+                let budgets = DockEdgeArrangement.distribute(lengths: desired, available: available, minimumGap: gap)
+                guard let index = siblings.firstIndex(where: { $0.id == dock.id }), budgets.indices.contains(index) else { continue }
+                let layouts = zip(siblings, budgets).map { sibling, budget in
+                    DockPages(dock: sibling, limit: CGSize(
+                        width: vertical ? crossLimit : budget.length,
+                        height: vertical ? budget.length : crossLimit
+                    ))
+                }
+                let usedLengths = layouts.map { vertical ? $0.size.height : $0.size.width }
+                let slots = DockEdgeArrangement.distribute(lengths: usedLengths, available: available, minimumGap: gap)
+                // Use the actual packed sizes for placement. Each size already fits its budget.
+                let layout = layouts[index]
+                let slot = slots[index]
+                let lower = index > 0 ? slots[index - 1].origin + slots[index - 1].length + gap / 2 : 0
+                let upper = index + 1 < slots.count ? slots[index + 1].origin - slot.length - gap / 2 : available - slot.length
+                let position = automatic != nil ? slot.origin : min(max(slot.origin + dock.offset, min(lower, slot.origin)), max(upper, slot.origin))
+                let short = vertical ? layout.size.width : layout.size.height
+                let long = vertical ? layout.size.height : layout.size.width
+                let frame: NSRect
+                switch dock.edge {
+                case .left: frame = NSRect(x: rect.minX + 4, y: rect.minY + position, width: short, height: long)
+                case .right: frame = NSRect(x: rect.maxX - short - 4, y: rect.minY + position, width: short, height: long)
+                case .top: frame = NSRect(x: rect.minX + position, y: rect.maxY - short - 4, width: long, height: short)
+                case .bottom: frame = NSRect(x: rect.minX + position, y: rect.minY + 4, width: long, height: short)
+                }
+                let panel = DockPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                panel.title = dock.name
+                panel.isFloatingPanel = true
+                panel.level = .floating
+                panel.backgroundColor = .clear
+                panel.isOpaque = false
+                panel.hasShadow = true
+                panel.hidesOnDeactivate = false
+                panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                let presentation = DockPresentationState()
+                let content = AnimatedDockStrip(dock: dock, store: store, layout: layout,
+                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                    settings: { [weak self] in
+                    self?.store.selectedID = dock.id
+                    self?.settings()
+                }, presentation: presentation)
+                panel.contentView = NSHostingView(rootView: content)
+                panel.setFrame(frame, display: true)
+                panels[instance] = panel
+                frames[instance] = frame
+                screenFrames[instance] = screen.frame
+                configurations[instance] = dock
+                presentations[instance] = presentation
             }
         }
         updateVisibility()
     }
 
     private func toggle(_ identifier: UInt32) {
+        if identifier == 1003 { toggleKeyboard(); return }
         if identifier == 1002 { search?(); return }
         if identifier == 1000 { store.cycleProfile(); return }
         if identifier == 1001 { store.presentationMode.toggle(); updateVisibility(); return }
         guard let id = hotkeyDocks[identifier] else { return }
         if manuallyHidden.contains(id) { manuallyHidden.remove(id) } else { manuallyHidden.insert(id) }
         updateVisibility()
+    }
+
+    func toggleKeyboard() {
+        if keyboardInstance != nil {
+            stopKeyboard(dismiss: true)
+            updateVisibility()
+            return
+        }
+        guard !store.presentationMode else { return }
+        let mouse = NSEvent.mouseLocation
+        let screens = NSScreen.screens
+        let candidates = panels.keys.filter { instance in
+            guard let dock = configurations[instance],
+                  dock.items.contains(where: { $0.kind != .spacer && !$0.isPlainDivider }),
+                  screens.indices.contains(instance.screenIndex) else { return false }
+            let display = DockDisplays.displayID(screens[instance.screenIndex])
+            return !store.hideFullscreen || display.map { !fullscreenDisplays.contains($0) } ?? true
+        }
+        let near = candidates.filter { screenFrames[$0]?.contains(mouse) == true }
+        let eligible = near.isEmpty ? candidates : near
+        let target = eligible.first { frames[$0]?.contains(mouse) == true }
+            ?? eligible.first { $0.dockID == store.selectedID }
+            ?? eligible.min { distance(to: frames[$0], from: mouse) < distance(to: frames[$1], from: mouse) }
+        guard let target, let panel = panels[target], let presentation = presentations[target] else { return }
+        keyboardInstance = target
+        dismissedKeyboardDock = nil
+        previousKeyWindow = NSApp.keyWindow
+        previousFrontApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        presentation.releaseKeyboard = { [weak self] in self?.stopKeyboard(dismiss: true) }
+        panel.keyboardHandler = { [weak presentation] event in
+            guard let presentation, event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
+            let input: DockKeyInput
+            switch Int(event.keyCode) {
+            case kVK_LeftArrow: input = .move(.left)
+            case kVK_RightArrow: input = .move(.right)
+            case kVK_UpArrow: input = .move(.up)
+            case kVK_DownArrow: input = .move(.down)
+            case kVK_Tab: input = .tab(event.modifierFlags.contains(.shift) ? -1 : 1)
+            case kVK_PageUp: input = .page(-1)
+            case kVK_PageDown: input = .page(1)
+            case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Space: input = .activate
+            case kVK_Escape: input = .cancel
+            default: return false
+            }
+            if !presentation.openDetails.isEmpty, event.keyCode != UInt16(kVK_Escape) { return false }
+            if event.isARepeat {
+                switch input {
+                case .activate, .cancel: return true
+                default: break
+                }
+            }
+            presentation.keys.send(input)
+            return true
+        }
+        updateVisibility()
+        panel.makeKeyAndOrderFront(nil)
+        presentation.keyboardActive = true
+    }
+
+    private func distance(to frame: NSRect?, from point: CGPoint) -> CGFloat {
+        guard let frame else { return .infinity }
+        return hypot(max(0, frame.minX - point.x, point.x - frame.maxX),
+                     max(0, frame.minY - point.y, point.y - frame.maxY))
+    }
+
+    private func stopKeyboard(dismiss: Bool = false, restore: Bool = true) {
+        guard let instance = keyboardInstance else { return }
+        keyboardInstance = nil
+        if dismiss && configurations[instance]?.automaticallyHides == true { dismissedKeyboardDock = instance }
+        if let presentation = presentations[instance] {
+            presentation.keyboardActive = false
+            presentation.focusedItem = nil
+            presentation.releaseKeyboard = nil
+            presentation.closeDetails()
+        }
+        if let panel = panels[instance] {
+            if panel.isKeyWindow { panel.resignKey() }
+            panel.keyboardHandler = nil
+        }
+        if restore && previousKeyWindow?.isVisible == true { previousKeyWindow?.makeKey() }
+        previousKeyWindow = nil
+        previousFrontApp = nil
     }
 
     private func updateVisibility() {
@@ -457,8 +685,19 @@ final class DockWindowManager {
             nextFullscreenCheck = now + 0.25
         }
         let fullscreen = store.hideFullscreen ? fullscreenDisplays : []
+        if let instance = keyboardInstance, let panel = panels[instance],
+           presentations[instance]?.keyboardActive == true, !panel.isKeyWindow,
+           presentations[instance]?.openDetails.isEmpty == true {
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            if (front != previousFrontApp && front != ProcessInfo.processInfo.processIdentifier)
+                || (NSApp.keyWindow != nil && NSApp.keyWindow !== panel) {
+                stopKeyboard(restore: false)
+            } else {
+                panel.makeKey()
+            }
+        }
         for (instance, panel) in panels {
-            guard let dock = store.docks.first(where: { $0.id == instance.dockID && $0.enabled }),
+            guard let dock = configurations[instance],
                   let frame = frames[instance],
                   let screenFrame = screenFrames[instance], let presentation = presentations[instance] else { continue }
             var timing = hoverTiming[instance] ?? DockHoverTiming()
@@ -466,10 +705,20 @@ final class DockWindowManager {
                 edge: dock.edge, revealed: timing.visible, suspended: false,
                 mouseButtonDown: NSEvent.pressedMouseButtons != 0)
             let screen = NSScreen.screens.indices.contains(instance.screenIndex) ? NSScreen.screens[instance.screenIndex] : nil
-            let displayID = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+            let displayID = screen.flatMap(DockDisplays.displayID)
             let suppressed = store.presentationMode || (displayID.map { fullscreen.contains($0) } ?? false)
-            if suppressed { presentation.folderOpen = false }
-            let show = timing.update(hovered: hovered || (presentation.folderOpen && timing.visible), suspended: manuallyHidden.contains(dock.id) || suppressed, now: now,
+            if suppressed {
+                if instance == keyboardInstance { stopKeyboard() }
+                if !presentation.openDetails.isEmpty { presentation.closeDetails() }
+            }
+            let keyboard = instance == keyboardInstance
+            if keyboard { timing.revealImmediately() }
+            let dismissed = instance == dismissedKeyboardDock
+            if dismissed && !DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame, edge: dock.edge, revealed: true, suspended: false) {
+                dismissedKeyboardDock = nil
+            }
+            let show = timing.update(hovered: hovered || keyboard || (!presentation.openDetails.isEmpty && timing.visible),
+                                     suspended: suppressed || (!keyboard && (manuallyHidden.contains(dock.id) || dismissed)), now: now,
                                      revealDelay: dock.automaticallyHides ? dock.revealDelay : 0, hideDelay: dock.hideDelay)
             hoverTiming[instance] = timing
             if show {

@@ -32,24 +32,19 @@ struct ApplicationDockItem: View {
     let item: DockItem
     let dock: DockConfiguration
     let store: DockStore
-    let opened: (Bool) -> Void
+    let hovered: Bool
+    let scale: CGFloat
+    let presentation: DockPresentationState
     @ObservedObject private var running = RunningApplications.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var launchCount = 0
-    @ViewState private var hovered = false
     @ViewState private var windowsVisible = false
     @ViewState private var windows: [ApplicationWindow] = []
     @ViewState private var failure: String?
     private var application: NSRunningApplication? { running.application(for: item.target) }
     var body: some View {
-        Button {
-            if let application { application.activate(options: [.activateAllWindows]) }
-            else {
-                if dock.animatesAppLaunch && !reduceMotion { launchCount += 1 }
-                store.run(item)
-            }
-        } label: {
-            DockIconFace(item: item, dock: dock, hovered: hovered)
+        Button(action: activate) {
+            DockIconFace(item: item, dock: dock, hovered: hovered, scale: scale)
                 .keyframeAnimator(initialValue: 0.0, trigger: launchCount) { icon, lift in
                     icon.offset(x: dock.edge == .left ? lift : dock.edge == .right ? -lift : 0,
                                 y: dock.edge == .top ? lift : dock.edge == .bottom ? -lift : 0)
@@ -68,7 +63,6 @@ struct ApplicationDockItem: View {
                     .offset(y: 3).allowsHitTesting(false)
             }
         }
-        .onHover { hovered = $0 }
         .help(item.name)
         .contextMenu {
             if let application {
@@ -109,8 +103,22 @@ struct ApplicationDockItem: View {
                 }
             }.padding(18).frame(width: 320).background(DockTheme.panel).preferredColorScheme(.dark)
         }
-        .onChange(of: windowsVisible) { _, value in opened(value) }
-        .onDisappear { opened(false) }
+        .onChange(of: windowsVisible) { _, value in presentation.setDetail(value, for: item.id) }
+        .onReceive(presentation.dismissDetails) { windowsVisible = false }
+        .onReceive(presentation.activations) { id in
+            if id == item.id {
+                presentation.releaseKeyboard?()
+                activate()
+            }
+        }
+        .onDisappear { presentation.setDetail(false, for: item.id) }
+    }
+    private func activate() {
+        if let application { application.activate(options: [.activateAllWindows]) }
+        else {
+            if dock.animatesAppLaunch && !reduceMotion { launchCount += 1 }
+            store.run(item)
+        }
     }
     private func loadWindows() {
         windows = []

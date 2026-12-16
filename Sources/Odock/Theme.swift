@@ -62,32 +62,96 @@ struct DockPressStyle: ButtonStyle {
 }
 
 struct DockIconFace: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let item: DockItem
     let dock: DockConfiguration
     let hovered: Bool
+    var scale: CGFloat = 1
+    var selected = false
 
     var body: some View {
         ItemIcon(item: item, size: dock.iconSize)
-            .scaleEffect(hovered && !reduceMotion ? dock.magnification : 1)
+            .modifier(DockHoverScale(scale: scale, edge: dock.edge))
             .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
-            .background(.primary.opacity(hovered && dock.hoverHighlight == true ? dock.hoverHighlightStrength ?? 0.09 : 0),
-                        in: RoundedRectangle(cornerRadius: min(14, dock.iconSize / 4)))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: min(14, dock.iconSize / 4))
+                if selected {
+                    shape.fill(DockAppearance.accent(dock.accentName).opacity(0.25))
+                        .overlay(shape.strokeBorder(DockAppearance.accent(dock.accentName).opacity(0.8)))
+                } else if hovered && dock.hoverHighlight == true {
+                    shape.fill(.primary.opacity(dock.hoverHighlightStrength ?? 0.09))
+                }
+            }
             .contentShape(Rectangle())
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
+    }
+}
+
+struct DockHoverScale: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let scale: CGFloat
+    let edge: Edge
+
+    private var anchor: UnitPoint {
+        switch edge {
+        case .left: return .leading
+        case .right: return .trailing
+        case .top: return .top
+        case .bottom: return .bottom
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(reduceMotion ? 1 : scale, anchor: anchor)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: scale)
+    }
+}
+
+struct DockHoverTracking: ViewModifier {
+    let grid: DockGrid
+    @Binding var hovered: UUID?
+
+    func body(content: Content) -> some View {
+        content.onContinuousHover { phase in
+            let next: UUID?
+            switch phase {
+            case .active(let point): next = grid.icon(at: point)
+            case .ended: next = nil
+            }
+            if next != hovered { hovered = next }
+        }
+    }
+}
+
+struct DockRevealEffect: ViewModifier {
+    let dock: DockConfiguration
+    let size: CGSize
+    let revealed: Bool
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        let animates = dock.animationStyle != .instant && !reduceMotion
+        let hidden = DockMotion.hiddenOffset(edge: dock.edge, size: size)
+        content.offset(x: !revealed && animates ? hidden.width : 0,
+                       y: !revealed && animates ? hidden.height : 0)
+            .opacity(!revealed && (!animates || dock.animationStyle == .slideAndFade) ? 0 : 1)
+            .animation(animates ? .easeInOut(duration: dock.animationDuration) : nil, value: revealed)
     }
 }
 
 struct DockDivider: View {
     let verticalDock: Bool
+    var thickness: CGFloat = 1
 
     var body: some View {
         if verticalDock {
-            Capsule().fill(.primary.opacity(0.23)).frame(height: 1).padding(.horizontal, 8)
+            Capsule().fill(.primary.opacity(0.23)).frame(height: thickness).padding(.horizontal, 8)
                 .accessibilityHidden(true)
         } else {
-            Capsule().fill(.primary.opacity(0.23)).frame(width: 1).padding(.vertical, 8)
+            Capsule().fill(.primary.opacity(0.23)).frame(width: thickness).padding(.vertical, 8)
                 .accessibilityHidden(true)
         }
     }
+}
+
+func dividerThickness(_ item: DockItem) -> CGFloat {
+    min(5, max(1, item.separatorThickness ?? 1))
 }

@@ -4,7 +4,14 @@ import SwiftUI
 @main
 struct OdockApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    var body: some Scene { Settings { SettingsView(store: delegate.store, openSearch: delegate.showSearch) } }
+    var body: some Scene {
+        Settings { SettingsView(store: delegate.store, openSearch: delegate.showSearch) }
+            .commands {
+                CommandGroup(after: .appInfo) {
+                    Button("Navigate Dock (⌃⌥⌘D)") { delegate.navigateDock() }
+                }
+            }
+    }
 }
 
 @MainActor
@@ -52,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Odock Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Search Docks (⌃⌥⌘Space)…", action: #selector(showSearch), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Navigate Dock (⌃⌥⌘D)", action: #selector(navigateDock), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Add Files to Drop Shelf…", action: #selector(addShelfFiles), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Connect Calendar for Dock Rules…", action: #selector(connectDockCalendar), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Add Dock", action: #selector(addDock), keyEquivalent: "n").target = self
@@ -100,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func addDock() { store.addDock(); showSettings() }
+    @objc func navigateDock() { manager?.toggleKeyboard() }
     @objc func showUpdates() {
         if updatesWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 490, height: 330), styleMask: [.titled, .closable], backing: .buffered, defer: false)

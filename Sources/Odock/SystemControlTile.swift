@@ -49,27 +49,34 @@ enum OutputAudio {
 
 struct SystemControlTile: View {
     let item: DockItem
-    let size: CGFloat
-    var tileStyle = "soft"
-    var tileOpacity: Double = 0.045
-    var opened: (Bool) -> Void
+    let dock: DockConfiguration
+    let scale: CGFloat
+    let hovered: Bool
+    let presentation: DockPresentationState
     @ViewState private var showing = false
-    @ViewState private var hovered = false
     private var kind: SystemControlKind { SystemControlKind(rawValue: item.target) ?? .controls }
     var body: some View {
+        let size = dock.iconSize
+        let tileStyle = dock.controlTileStyle ?? "soft"
+        let tileOpacity = dock.controlTileOpacity ?? 0.045
         Button { showing.toggle() } label: {
             Image(systemName: kind.symbol).font(.system(size: size * 0.39))
+                .modifier(DockHoverScale(scale: scale, edge: dock.edge))
                 .frame(width: size + 4, height: size + 4)
                 .background(.primary.opacity(tileStyle == "bare" ? 0 : hovered || showing ? 0.12 : tileStyle == "outline" ? 0 : tileOpacity), in: RoundedRectangle(cornerRadius: min(14, size / 4)))
                 .overlay(RoundedRectangle(cornerRadius: min(14, size / 4)).strokeBorder(.primary.opacity(tileStyle == "bare" ? 0 : tileStyle == "outline" ? 0.25 : 0.06)))
+                .contentShape(Rectangle())
         }.buttonStyle(DockPressStyle())
-        .onHover { hovered = $0 }
         .popover(isPresented: $showing) {
             if kind == .wifi { WiFiPanel() }
             else { SystemControlPanel(kind: kind) }
         }
-        .onChange(of: showing) { _, value in opened(value) }
-        .onDisappear { opened(false) }
+        .onChange(of: showing) { _, value in presentation.setDetail(value, for: item.id) }
+        .onReceive(presentation.dismissDetails) { showing = false }
+        .onReceive(presentation.activations) { id in
+            if id == item.id { showing.toggle() }
+        }
+        .onDisappear { presentation.setDetail(false, for: item.id) }
     }
 }
 
