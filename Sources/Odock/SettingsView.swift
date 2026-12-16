@@ -61,16 +61,32 @@ struct SettingsView: View {
             }
         }
         .sheet(isPresented: $showingGeneral) {
-            VStack(alignment: .leading, spacing: 22) {
-                Text("App settings").font(.title2.bold())
-                Toggle("Hide docks in fullscreen apps", isOn: $store.hideFullscreen)
-                Toggle("Presentation mode", isOn: $store.presentationMode)
-                Text("⌃⌥⌘H toggles presentation mode. ⌃⌥⌘P switches workspace profiles.").font(.caption).foregroundStyle(.secondary)
-                Divider()
-                Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
-                if let message = login.message { Text(message).font(.caption); Button("Login Items settings") { login.openSettings() } }
-                HStack { Spacer(); Button("Done") { showingGeneral = false }.buttonStyle(.borderedProminent) }
-            }.toggleStyle(.switch).padding(28).frame(width: 430).onAppear { login.refresh() }
+            VStack(alignment: .leading, spacing: 15) {
+                HStack(spacing: 10) {
+                    StudioIcon(symbol: "gearshape", selected: true, size: 38)
+                    Text("App settings").font(.title2.weight(.semibold))
+                    Spacer()
+                    Button("Done") { showingGeneral = false }.buttonStyle(StudioButtonStyle())
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Hide docks in fullscreen apps", isOn: $store.hideFullscreen)
+                    Toggle("Presentation mode", isOn: $store.presentationMode)
+                    Text("⌃⌥⌘H toggles presentation mode. ⌃⌥⌘P switches profiles.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.modifier(StudioCard())
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
+                    if let message = login.message {
+                        Text(message).font(.caption)
+                        Button("Login Items settings") { login.openSettings() }
+                    }
+                }.modifier(StudioCard())
+            }
+            .toggleStyle(.switch)
+            .padding(20)
+            .frame(width: 460)
+            .background(DockTheme.canvas)
+            .onAppear { login.refresh() }
         }
         .sheet(isPresented: $showingUpdates) {
             VStack {
@@ -203,6 +219,7 @@ struct SettingsView: View {
                     Button(action: openSearch) {
                         Label("Search", systemImage: "magnifyingglass").padding(.horizontal, 4)
                     }
+                    .buttonStyle(StudioButtonStyle())
                     .keyboardShortcut("k", modifiers: .command).help("Search all docks (⌘K)")
                     Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
                 }
@@ -228,196 +245,231 @@ struct SettingsView: View {
             .padding(.horizontal, 25).padding(.vertical, 21)
             .background(DockTheme.sidebar)
             Rectangle().fill(DockTheme.border).frame(height: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                if section == "Layout" || section == "Appearance" {
-                    ModernDockPreview(dock: dock)
-                }
-                if section == "Layout" {
-                VStack(alignment: .leading, spacing: 16) {
-                    sectionTitle("Placement", subtitle: "Choose the display and edge for this dock.")
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Name").font(.caption).foregroundStyle(.secondary)
-                            TextField("Dock name", text: $store.docks[index].name).textFieldStyle(.roundedBorder)
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Display").font(.caption).foregroundStyle(.secondary)
-                            Picker("Display", selection: $store.docks[index].screenIndex) {
-                                Text("All displays").tag(-1)
-                                ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { i, screen in
-                                    Text(screen.localizedName).tag(i)
+            GeometryReader { space in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if section == "Layout" || section == "Appearance" {
+                            if space.size.width >= 668 {
+                                HStack(alignment: .top, spacing: 14) {
+                                    arrangementInspector(index)
+                                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                                    ModernDockPreview(dock: dock)
+                                        .frame(width: min(260, space.size.width * 0.31))
                                 }
-                            }.labelsHidden().frame(minWidth: 150)
-                        }
-                    }
-                    Picker("Screen edge", selection: $store.docks[index].edge) {
-                        ForEach(Edge.allCases) { edge in Label(edge.title, systemImage: edge.symbol).tag(edge) }
-                    }.pickerStyle(.segmented)
-                    Toggle("Auto-arrange docks on this edge", isOn: Binding(
-                        get: { store.docks.contains { $0.edge == dock.edge && $0.autoArrange } },
-                        set: { value in
-                            for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].autoArrange = value }
-                        }))
-                    if store.docks.contains(where: { $0.edge == dock.edge && $0.autoArrange }) {
-                        HStack {
-                            Text("Dock gap").font(.caption)
-                            Slider(value: Binding(get: { store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16 }, set: { value in
-                                for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].edgeGap = value }
-                            }), in: 0...120, step: 4)
-                            Text("\(Int(store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16)) px").font(.caption.monospacedDigit())
-                        }
-                        Text("Uses this gap between docks and centers the group. Manual offsets are ignored.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Picker("Columns", selection: $store.docks[index].gridColumns) {
-                            Text("Auto").tag(0)
-                            ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
-                        }
-                        Picker("Rows per page", selection: Binding(get: { store.docks[index].pageRows ?? 0 }, set: { store.docks[index].pageRows = $0 })) {
-                            Text("Auto").tag(0)
-                            ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
-                        }
-                    }
-                    HStack {
-                        Text("Item gap").font(.caption)
-                        Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
-                        Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
-                    }
-                    Text("The dock keeps your columns. Use Auto to fit as many rows on each page as the display allows.").font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 20) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
-                            Slider(value: $store.docks[index].iconSize, in: 28...64, step: 2)
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack { Text("Position offset"); Spacer(); Text("\(Int(dock.offset)) px").foregroundStyle(.secondary) }.font(.caption)
-                            Slider(value: $store.docks[index].offset, in: -400...400, step: 10)
-                                .disabled(store.docks.contains { $0.edge == dock.edge && $0.autoArrange })
-                        }
-                    }
-                    Divider()
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label("Reveal at screen edge", systemImage: "cursorarrow.rays")
-                            Text("Touch the screen edge beside this dock to reveal it.").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 24)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Picker("Pause hotkey", selection: $store.docks[index].hotkeyNumber) {
-                                Text("None").tag(0)
-                                ForEach(1...9, id: \.self) { number in
-                                    Text("⌥⌘\(number)").tag(number)
-                                        .disabled(store.docks.contains { $0.id != dock.id && $0.enabled && $0.hotkeyNumber == number })
+                            } else {
+                                VStack(spacing: 14) {
+                                    ModernDockPreview(dock: dock)
+                                    arrangementInspector(index)
                                 }
-                            }.frame(width: 185)
-                            Text("Pause or resume hover activation.").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }.modifier(StudioCard())
-
-                }
-                if section == "Appearance" { appearanceControls(index) }
-                if section == "Behavior" { motionControls(index) }
-                if section == "Items" {
-
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("Dock items").font(.headline)
-                        Spacer()
-                        Menu {
-                            Button("Browse library…") { library = true }
-                            Button("New item…") { editingItem = DockItem(name: "", kind: .application, target: "") }
-                            Button("Widget gallery…") { gallery = true }
-                        } label: { Label("Add item", systemImage: "plus") }
-                        .fixedSize()
-                    }
-                    if !dock.items.isEmpty {
-                        HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                            TextField("Find an item", text: $itemQuery).textFieldStyle(.plain)
-                            if !itemQuery.isEmpty {
-                                Button { itemQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
-                                    .buttonStyle(.plain).accessibilityLabel("Clear item search")
                             }
                         }
-                        .padding(9)
-                        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    if dock.items.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "square.dashed").font(.largeTitle).foregroundStyle(.tertiary)
-                            Text("Start with something you open every day.").foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity).padding(28)
-                    } else if visibleItems.isEmpty {
-                        Text("No matching items").foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity).padding(24)
-                    } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(visibleItems, id: \.element.id) { itemIndex, item in
-                                HStack(spacing: 12) {
-                                    ItemIcon(item: item, size: 28)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(item.name.isEmpty ? item.kind.title : item.name).fontWeight(.medium)
-                                        Text(item.kind == .shortcut ? item.keyLabel : item.kind.title)
-                                            .font(.caption).foregroundStyle(.secondary)
+                        if section == "Behavior" { motionControls(index) }
+                        if section == "Items" {
+
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack {
+                                Text("Dock items").font(.headline)
+                                Spacer()
+                                Menu {
+                                    Button("Browse library…") { library = true }
+                                    Button("New item…") { editingItem = DockItem(name: "", kind: .application, target: "") }
+                                    Button("Widget gallery…") { gallery = true }
+                                } label: { Label("Add item", systemImage: "plus") }
+                                .fixedSize()
+                            }
+                            if !dock.items.isEmpty {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                                    TextField("Find an item", text: $itemQuery).textFieldStyle(.plain)
+                                    if !itemQuery.isEmpty {
+                                        Button { itemQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                            .buttonStyle(.plain).accessibilityLabel("Clear item search")
                                     }
-                                    Spacer()
-                                    Button { editingItem = item } label: { Image(systemName: "pencil").frame(width: 24, height: 24) }
-                                        .help("Edit item").accessibilityLabel("Edit item")
-                                    Menu {
-                                        Button("Duplicate") {
-                                            var copy = item
-                                            copy.id = UUID()
-                                            copy.name = item.name + " copy"
-                                            store.docks[index].items.insert(copy, at: itemIndex + 1)
-                                        }
-                                        Button("Move earlier") { store.docks[index].items.swapAt(itemIndex, itemIndex - 1) }
-                                            .disabled(itemIndex == 0)
-                                        Button("Move later") { store.docks[index].items.swapAt(itemIndex, itemIndex + 1) }
-                                            .disabled(itemIndex == dock.items.count - 1)
-                                        Divider()
-                                        Button("Remove item", role: .destructive) { store.docks[index].items.removeAll { $0.id == item.id } }
-                                    } label: { Image(systemName: "ellipsis.circle").frame(width: 24, height: 24) }
-                                    .menuIndicator(.hidden).fixedSize().accessibilityLabel("Item actions")
-                                }.buttonStyle(.borderless).padding(.vertical, 8)
-                                if item.id != visibleItems.last?.element.id { Divider() }
+                                }
+                                .padding(9)
+                                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                             }
+                            if dock.items.isEmpty {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "square.dashed").font(.largeTitle).foregroundStyle(.tertiary)
+                                    Text("Start with something you open every day.").foregroundStyle(.secondary)
+                                }.frame(maxWidth: .infinity).padding(28)
+                            } else if visibleItems.isEmpty {
+                                Text("No matching items").foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity).padding(24)
+                            } else {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(visibleItems, id: \.element.id) { itemIndex, item in
+                                        HStack(spacing: 12) {
+                                            ItemIcon(item: item, size: 25).frame(width: 35, height: 35)
+                                                .background(DockTheme.raised, in: RoundedRectangle(cornerRadius: 8))
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(item.name.isEmpty ? item.kind.title : item.name).fontWeight(.medium)
+                                                Text(item.kind == .shortcut ? item.keyLabel : item.kind.title)
+                                                    .font(.caption).foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            Button { editingItem = item } label: { Image(systemName: "pencil").frame(width: 24, height: 24) }
+                                                .help("Edit item").accessibilityLabel("Edit item")
+                                            Menu {
+                                                Button("Duplicate") {
+                                                    var copy = item
+                                                    copy.id = UUID()
+                                                    copy.name = item.name + " copy"
+                                                    store.docks[index].items.insert(copy, at: itemIndex + 1)
+                                                }
+                                                Button("Move earlier") { store.docks[index].items.swapAt(itemIndex, itemIndex - 1) }
+                                                    .disabled(itemIndex == 0)
+                                                Button("Move later") { store.docks[index].items.swapAt(itemIndex, itemIndex + 1) }
+                                                    .disabled(itemIndex == dock.items.count - 1)
+                                                Divider()
+                                                Button("Remove item", role: .destructive) { store.docks[index].items.removeAll { $0.id == item.id } }
+                                            } label: { Image(systemName: "ellipsis.circle").frame(width: 24, height: 24) }
+                                            .menuIndicator(.hidden).fixedSize().accessibilityLabel("Item actions")
+                                        }.buttonStyle(.borderless).padding(.vertical, 8)
+                                        if item.id != visibleItems.last?.element.id { Divider().padding(.leading, 47) }
+                                    }
+                                }
+                            }
+                        }.modifier(StudioCard())
                         }
-                    }
-                }.modifier(StudioCard())
-                }
-                if section == "Behavior" {
-                    Button("Delete dock", role: .destructive) { confirmDelete = true }.buttonStyle(.borderless)
-                }
-                }.padding(.horizontal, 28).padding(.vertical, 20)
-            }.id(section)
+                        if section == "Behavior" {
+                            Button("Delete dock", role: .destructive) { confirmDelete = true }.buttonStyle(.borderless)
+                        }
+                    }.padding(.horizontal, 24).padding(.vertical, 20)
+                }.id(section)
+            }
         }
         .onChange(of: dock.id) { _, _ in itemQuery = "" }
         .background(DockTheme.canvas)
     }
 
+    @ViewBuilder private func arrangementInspector(_ index: Int) -> some View {
+        if section == "Layout" { layoutControls(index) }
+        else { appearanceControls(index) }
+    }
+
+    private func layoutControls(_ index: Int) -> some View {
+        let dock = store.docks[index]
+        return VStack(alignment: .leading, spacing: 16) {
+            sectionTitle("Placement", subtitle: "Choose the display and edge for this dock.")
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Name").font(.caption).foregroundStyle(.secondary)
+                    TextField("Dock name", text: $store.docks[index].name).textFieldStyle(.roundedBorder)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Display").font(.caption).foregroundStyle(.secondary)
+                    Picker("Display", selection: $store.docks[index].screenIndex) {
+                        Text("All displays").tag(-1)
+                        ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { i, screen in
+                            Text(screen.localizedName).tag(i)
+                        }
+                    }.labelsHidden().frame(minWidth: 150)
+                }
+            }
+            Picker("Screen edge", selection: $store.docks[index].edge) {
+                ForEach(Edge.allCases) { edge in Label(edge.title, systemImage: edge.symbol).tag(edge) }
+            }.pickerStyle(.segmented)
+            Toggle("Auto-arrange docks on this edge", isOn: Binding(
+                get: { store.docks.contains { $0.edge == dock.edge && $0.autoArrange } },
+                set: { value in
+                    for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].autoArrange = value }
+                }))
+            if store.docks.contains(where: { $0.edge == dock.edge && $0.autoArrange }) {
+                HStack {
+                    Text("Dock gap").font(.caption)
+                    Slider(value: Binding(get: { store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16 }, set: { value in
+                        for i in store.docks.indices where store.docks[i].edge == dock.edge { store.docks[i].edgeGap = value }
+                    }), in: 0...120, step: 4)
+                    Text("\(Int(store.docks.first { $0.edge == dock.edge && $0.autoArrange }?.edgeGap ?? 16)) px").font(.caption.monospacedDigit())
+                }
+                Text("Uses this gap between docks and centers the group. Manual offsets are ignored.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Picker("Columns", selection: $store.docks[index].gridColumns) {
+                    Text("Auto").tag(0)
+                    ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
+                }
+                Picker("Rows per page", selection: Binding(get: { store.docks[index].pageRows ?? 0 }, set: { store.docks[index].pageRows = $0 })) {
+                    Text("Auto").tag(0)
+                    ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
+                }
+            }
+            HStack {
+                Text("Item gap").font(.caption)
+                Slider(value: $store.docks[index].itemGap, in: 0...32, step: 2)
+                Text("\(Int(dock.itemGap)) px").font(.caption.monospacedDigit())
+            }
+            Text("The dock keeps your columns. Use Auto to fit as many rows on each page as the display allows.").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
+                    Slider(value: $store.docks[index].iconSize, in: 28...64, step: 2)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack { Text("Position offset"); Spacer(); Text("\(Int(dock.offset)) px").foregroundStyle(.secondary) }.font(.caption)
+                    Slider(value: $store.docks[index].offset, in: -400...400, step: 10)
+                        .disabled(store.docks.contains { $0.edge == dock.edge && $0.autoArrange })
+                }
+            }
+            Divider()
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Reveal at screen edge", systemImage: "cursorarrow.rays")
+                    Text("Touch the screen edge beside this dock to reveal it.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 24)
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker("Pause hotkey", selection: $store.docks[index].hotkeyNumber) {
+                        Text("None").tag(0)
+                        ForEach(1...9, id: \.self) { number in
+                            Text("⌥⌘\(number)").tag(number)
+                                .disabled(store.docks.contains { $0.id != dock.id && $0.enabled && $0.hotkeyNumber == number })
+                        }
+                    }.frame(width: 185)
+                    Text("Pause or resume hover activation.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }.modifier(StudioCard())
+    }
+
     private func appearanceControls(_ index: Int) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Appearance").font(.headline)
-                Spacer()
-                Menu("Apply a finish") {
-                    ForEach(DockFinish.allCases) { finish in
-                        Button {
-                            var dock = store.docks[index]
-                            finish.apply(to: &dock)
-                            store.docks[index] = dock
-                        } label: { Label(finish.rawValue, systemImage: finish.symbol) }
+            Text("Appearance").font(.headline)
+            HStack(spacing: 6) {
+                ForEach(DockFinish.allCases) { finish in
+                    Button {
+                        var updated = store.docks[index]
+                        finish.apply(to: &updated)
+                        store.docks[index] = updated
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: finish.symbol)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(finish.swatch)
+                                .frame(height: 26)
+                                .frame(maxWidth: .infinity)
+                                .background(finish.swatch.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
+                            Text(finish.rawValue).font(.caption2.weight(.medium)).lineLimit(1)
+                        }
+                        .padding(5)
+                        .background(DockTheme.raised, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DockTheme.border))
+                        .contentShape(Rectangle())
                     }
-                }.fixedSize()
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Apply \(finish.rawValue) finish")
+                }
             }
+            Divider()
             Picker("Theme", selection: $store.docks[index].dockStyle) {
                 Text("Frosted glass").tag("glass")
                 Text("Liquid Glass").tag("liquidGlass")
                 Text("Liquid Glass (Clear)").tag("liquidGlassClear")
                 Text("Midnight").tag("midnight")
+                Text("Prism").tag("prism")
                 Text("Solid").tag("solid")
             }
             if #available(macOS 26.0, *), DockSurface.isLiquidGlass(store.docks[index].dockStyle) {
@@ -658,7 +710,7 @@ struct ItemEditor: View {
                     save(item)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(StudioButtonStyle(emphasized: true))
                 .disabled(!valid)
                 .keyboardShortcut(.defaultAction)
             }.padding(16).background(DockTheme.sidebar)

@@ -1,61 +1,82 @@
+import AppKit
 import SwiftUI
 
 struct ModernDockPreview: View {
     let dock: DockConfiguration
     @Environment(\.colorScheme) private var systemColorScheme
 
+    @ViewState private var pageIndex = 0
+    @ViewState private var brightBackdrop = false
+
+    private var displaySize: CGSize {
+        let screens = NSScreen.screens
+        let screen = screens.indices.contains(dock.screenIndex) ? screens[dock.screenIndex] : NSScreen.main
+        let size = screen?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        return CGSize(width: max(1, size.width - 4), height: max(1, size.height - 4))
+    }
+
     var body: some View {
-        let grid = DockGrid(dock)
+        let layout = DockPages(dock: dock, limit: displaySize)
+        let index = min(pageIndex, layout.pages.count - 1)
+        let page = layout.pages[index]
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Dock preview", systemImage: "display")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(dock.edge.title) edge")
-                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Label("Dock preview", systemImage: "display").font(.subheadline.weight(.semibold))
+                Spacer(minLength: 4)
+                Button {
+                    brightBackdrop.toggle()
+                } label: {
+                    Image(systemName: brightBackdrop ? "sun.max.fill" : "moon.fill")
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .help(brightBackdrop ? "Use a dark backdrop" : "Use a light backdrop")
+                .accessibilityLabel(brightBackdrop ? "Use a dark backdrop" : "Use a light backdrop")
             }
+
             GeometryReader { stage in
-                let width = grid.contentSize.width + 2 * grid.surfacePadding
-                let height = grid.contentSize.height + 2 * grid.surfacePadding
+                let width = max(1, layout.size.width - 12)
+                let height = max(1, layout.size.height - 12)
                 let scale = max(0, min(1, (stage.size.width - 20) / width, (stage.size.height - 20) / height))
-                tiles(grid)
-                    .frame(width: width, height: height)
-                    .background(DockSurface(dock: dock))
-                    .environment(\.colorScheme, previewColorScheme)
-                    .scaleEffect(scale)
-                    .frame(width: width * scale, height: height * scale)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edgeAlignment)
+                VStack(spacing: 0) {
+                    tiles(page)
+                    if layout.pages.count > 1 {
+                        Spacer(minLength: 0)
+                        Rectangle().fill(.primary.opacity(0.12)).frame(height: 1).padding(.horizontal, 9)
+                        Text("\(index + 1)/\(layout.pages.count)")
+                            .font(.caption2.monospacedDigit())
+                            .frame(height: DockPages.navigationHeight - 1)
+                    }
+                }
+                .frame(width: width, height: height, alignment: .top)
+                .background(DockSurface(dock: dock))
+                .environment(\.colorScheme, DockAppearance.colorScheme(for: dock, system: systemColorScheme))
+                .scaleEffect(scale)
+                .frame(width: width * scale, height: height * scale)
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edgeAlignment)
             }
-            .frame(height: 194)
+            .frame(height: 236)
             .background {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(LinearGradient(colors: [
-                        Color(red: 0.12, green: 0.23, blue: 0.24),
-                        Color(red: 0.08, green: 0.15, blue: 0.21),
-                        Color(red: 0.09, green: 0.10, blue: 0.19)
-                    ], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(LinearGradient(colors: brightBackdrop
+                        ? [Color(red: 0.85, green: 0.92, blue: 0.86), Color(red: 0.59, green: 0.72, blue: 0.84)]
+                        : [Color(red: 0.11, green: 0.26, blue: 0.25), Color(red: 0.09, green: 0.12, blue: 0.21)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
             }
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.12)))
-            .overlay {
-                if dock.items.isEmpty {
-                    Text("Add an item to preview this dock")
-                        .font(.callout).foregroundStyle(.secondary).allowsHitTesting(false)
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
+            .accessibilityHidden(true)
+            HStack {
+                Text("\(dock.edge.title) edge").font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 2)
+                if layout.pages.count > 1 {
+                    DockPageControls(selection: index, count: layout.pages.count) { pageIndex = $0 }
                 }
             }
         }
         .modifier(StudioCard(padding: 14))
-    }
-
-    private var previewColorScheme: ColorScheme {
-        switch dock.colorMode {
-        case "light": return .light
-        case "dark": return .dark
-        case "system": return systemColorScheme
-        default:
-            if #available(macOS 26.0, *), DockSurface.isLiquidGlass(dock.dockStyle) { return systemColorScheme }
-            return .dark
-        }
+        .onChange(of: dock.id) { _, _ in pageIndex = 0 }
+        .onChange(of: layout.pages.count) { _, count in pageIndex = min(pageIndex, count - 1) }
     }
 
     private var edgeAlignment: Alignment {
@@ -67,9 +88,10 @@ struct ModernDockPreview: View {
         }
     }
 
-    private func tiles(_ grid: DockGrid) -> some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(dock.items) { item in
+    private func tiles(_ page: DockPages.Page) -> some View {
+        let grid = page.grid
+        return ZStack(alignment: .topLeading) {
+            ForEach(page.dock.items) { item in
                 if let placement = grid.placements.first(where: { $0.id == item.id }) {
                     preview(item)
                         .frame(width: CGFloat(placement.columns) * grid.unit - grid.gap,
