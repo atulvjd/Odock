@@ -145,7 +145,7 @@ struct WidgetGallery: View {
                 StudioIcon(symbol: "rectangle.split.2x2", selected: true, size: 38)
                 Text("Widget gallery").font(.title2.weight(.semibold))
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(StudioButtonStyle()).keyboardShortcut(.cancelAction)
             }.padding(18).background(DockTheme.sidebar)
             Divider()
             HStack(spacing: 0) {
@@ -165,7 +165,7 @@ struct WidgetGallery: View {
                     Picker("Width", selection: $width) { Text("Compact").tag(2); Text("Medium").tag(3); Text("Wide").tag(4) }
                     Picker("Height", selection: $height) { Text("Short").tag(1); Text("Standard").tag(2); Text("Tall").tag(3); Text("Large").tag(4) }
                     Spacer(minLength: 0)
-                    Button("Add widget") { add(item); dismiss() }.buttonStyle(.borderedProminent)
+                    Button("Add widget") { add(item); dismiss() }.buttonStyle(StudioButtonStyle(emphasized: true))
                 }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.frame(width: 600, height: 536).background(DockTheme.canvas)

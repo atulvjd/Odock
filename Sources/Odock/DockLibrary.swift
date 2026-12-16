@@ -144,7 +144,7 @@ struct DockLibraryView: View {
                 StudioIcon(symbol: "square.grid.2x2", selected: true, size: 38)
                 Text("Dock library").font(.title2.weight(.semibold))
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Done") { dismiss() }.buttonStyle(StudioButtonStyle()).keyboardShortcut(.cancelAction)
             }.padding(18).background(DockTheme.sidebar)
             Divider()
             HStack(spacing: 0) {
@@ -223,7 +223,7 @@ struct DockLibraryView: View {
                 var item = entry.template
                 item.id = UUID()
                 store.docks[index].items.append(item)
-            }.buttonStyle(.borderedProminent).disabled(!entry.available || alreadyAdded(entry))
+            }.buttonStyle(StudioButtonStyle(emphasized: true)).disabled(!entry.available || alreadyAdded(entry))
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

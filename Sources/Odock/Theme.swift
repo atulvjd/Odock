@@ -5,6 +5,7 @@ enum DockTheme {
     static let canvas = Color(red: 0.054, green: 0.071, blue: 0.095)
     static let sidebar = Color(red: 0.074, green: 0.094, blue: 0.123)
     static let panel = Color(red: 0.094, green: 0.116, blue: 0.154)
+    static let raised = Color(red: 0.13, green: 0.16, blue: 0.20)
     static let border = Color.white.opacity(0.09)
 }
 
@@ -31,6 +32,32 @@ struct StudioIcon: View {
             .background(selected ? DockTheme.accent.opacity(0.15) : .white.opacity(0.06),
                         in: RoundedRectangle(cornerRadius: size * 0.27))
             .accessibilityHidden(true)
+    }
+}
+
+struct StudioButtonStyle: ButtonStyle {
+    var emphasized = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(emphasized ? Color.black : Color.primary)
+            .padding(.horizontal, 11).frame(minHeight: 30)
+            .background(emphasized ? DockTheme.accent : DockTheme.raised, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DockTheme.border))
+            .opacity(enabled ? (configuration.isPressed ? 0.70 : 1) : 0.45)
+    }
+}
+
+struct DockPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .brightness(configuration.isPressed ? -0.10 : 0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 

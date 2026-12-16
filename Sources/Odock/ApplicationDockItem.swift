@@ -57,7 +57,7 @@ struct ApplicationDockItem: View {
                     CubicKeyframe(7, duration: 0.14)
                     CubicKeyframe(0, duration: 0.22)
                 }
-        }.buttonStyle(.plain)
+        }.buttonStyle(DockPressStyle())
         .overlay(alignment: .bottom) {
             if application != nil && dock.showRunningIndicators {
                 Capsule()
