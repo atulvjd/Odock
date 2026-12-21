@@ -15,6 +15,7 @@ final class DockPanel: NSPanel {
 }
 
 enum DockKeyInput {
+    case type(String)
     case move(DockNavigationDirection), tab(Int), page(Int), activate, cancel
 }
 
@@ -108,6 +109,14 @@ struct DockStrip: View {
                                  scale: scale, selected: detail?.id == item.id)
                 }
                 .buttonStyle(DockPressStyle())
+                .contextMenu {
+                    DockItemActions(store: store, dockID: dock.id, item: item)
+                    Divider()
+                    Button("Arrange dock") {
+                        store.selectedID = dock.id
+                        store.arranging = true
+                    }
+                }
                 .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
             }
             }
@@ -244,6 +253,8 @@ struct AnimatedDockStrip: View {
     let settings: () -> Void
     @ObservedObject var presentation: DockPresentationState
     @ViewState private var pageIndex = 0
+    @ViewState private var prefix = ""
+    @ViewState private var lastTyped: TimeInterval = 0
 
     var body: some View {
         let page = layout.pages[pageIndex]
@@ -270,6 +281,7 @@ struct AnimatedDockStrip: View {
         .modifier(DockRevealEffect(dock: dock, size: layout.size, revealed: presentation.revealed, reduceMotion: reduceMotion))
         .clipped()
         .onChange(of: presentation.keyboardActive, initial: true) { _, active in
+            prefix = ""
             presentation.focusedItem = active ? page.grid.focusable.first?.id : nil
             if active && presentation.focusedItem == nil,
                let next = layout.pages.indices.first(where: { !layout.pages[$0].grid.focusable.isEmpty }) {
@@ -306,7 +318,23 @@ struct AnimatedDockStrip: View {
             return
         }
         let grid = layout.pages[pageIndex].grid
+        if case .type(let text) = input {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastTyped > 0.85 { prefix = "" }
+            lastTyped = now
+            let candidate = prefix + text
+            if let match = layout.jump(to: candidate, startingAt: pageIndex) {
+                prefix = candidate
+                if match.page != pageIndex { changePage(match.page, step: 1) }
+                presentation.focusedItem = match.id
+            } else {
+                NSSound.beep()
+            }
+            return
+        }
+        prefix = ""
         switch input {
+        case .type: break
         case .cancel: presentation.releaseKeyboard?()
         case .activate:
             if let item = presentation.focusedItem { presentation.activations.send(item) }
@@ -634,12 +662,15 @@ final class DockWindowManager {
             case kVK_PageDown: input = .page(1)
             case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Space: input = .activate
             case kVK_Escape: input = .cancel
-            default: return false
+            default:
+                guard let text = event.characters, text.count == 1,
+                      let character = text.first, character.isLetter || character.isNumber else { return false }
+                input = .type(text)
             }
             if !presentation.openDetails.isEmpty, event.keyCode != UInt16(kVK_Escape) { return false }
             if event.isARepeat {
                 switch input {
-                case .activate, .cancel: return true
+                case .activate, .cancel, .type: return true
                 default: break
                 }
             }

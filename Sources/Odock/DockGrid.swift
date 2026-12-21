@@ -165,6 +165,20 @@ struct DockPages {
     let pages: [Page]
     let size: CGSize
 
+    func jump(to query: String, startingAt page: Int) -> (page: Int, id: UUID)? {
+        guard !query.isEmpty else { return nil }
+        for offset in pages.indices {
+            let index = (page + offset) % pages.count
+            if let match = pages[index].dock.items.first(where: {
+                $0.kind != .spacer && !$0.isPlainDivider &&
+                    $0.name.range(of: query, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+            }) {
+                return (index, match.id)
+            }
+        }
+        return nil
+    }
+
     init(dock: DockConfiguration, limit: CGSize) {
         var layout = dock
         let full = DockGrid(dock, compactWidth: true)
