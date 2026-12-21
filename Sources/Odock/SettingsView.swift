@@ -291,6 +291,9 @@ struct SettingsView: View {
                         if section == "Items" {
 
                         VStack(alignment: .leading, spacing: 12) {
+                            if let source = dock.automaticSource {
+                                AutomaticDockStatus(store: store, dock: dock, source: source)
+                            }
                             HStack(spacing: 14) {
                                 if !dock.items.isEmpty {
                                     HStack(spacing: 8) {
@@ -308,6 +311,16 @@ struct SettingsView: View {
                                     Button("Browse library…") { library = true }
                                     Button("New item…") { editingItem = DockItem(name: "", kind: .application, target: "") }
                                     Button("Widget gallery…") { gallery = true }
+                                    Divider()
+                                    Menu("Automatic items") {
+                                        ForEach(AutomaticSource.allCases, id: \.self) { source in
+                                            Button(source.title) { setSource(source, for: dock.id) }
+                                                .disabled(dock.automaticSource == source)
+                                        }
+                                        if dock.automaticSource != nil {
+                                            Button("Turn off and keep items") { setSource(nil, for: dock.id) }
+                                        }
+                                    }
                                 } label: { Label("Add item", systemImage: "plus") }
                                 .fixedSize()
                             }
@@ -403,12 +416,27 @@ struct SettingsView: View {
         return dock
     }
 
+    private func setSource(_ source: AutomaticSource?, for id: UUID) {
+        guard let index = store.docks.firstIndex(where: { $0.id == id }) else { return }
+        var dock = store.docks[index]
+        if source == nil {
+            for i in dock.items.indices { dock.items[i].automaticItem = nil }
+        } else if dock.automaticSource != nil {
+            dock.items.removeAll { $0.automaticItem == true && $0.favorite != true }
+        }
+        dock.automaticSource = source
+        dock.automaticPaused = nil
+        store.docks[index] = dock
+    }
+
     private func applyDraft(for id: UUID) {
         guard var draft = drafts.removeValue(forKey: id),
               let index = store.docks.firstIndex(where: { $0.id == id }) else { return }
         var docks = store.docks
         draft.items = docks[index].items
         draft.enabled = docks[index].enabled
+        draft.automaticSource = docks[index].automaticSource
+        draft.automaticPaused = docks[index].automaticPaused
         docks[index] = draft
         for sibling in docks.indices where docks[sibling].edge == draft.edge && sibling != index {
             docks[sibling].autoArrange = draft.autoArrange
@@ -1095,5 +1123,48 @@ struct WidgetOptionsEditor: View {
             guard let saved = item.clockZones, saved.indices.contains(index) else { return defaults[index] }
             return saved[index]
         }
+    }
+}
+
+private struct AutomaticDockStatus: View {
+    @ObservedObject var store: DockStore
+    let dock: DockConfiguration
+    let source: AutomaticSource
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(source.title, systemImage: "arrow.triangle.2.circlepath").font(.headline)
+                Spacer()
+                if source == .brave {
+                    Button("Choose History…", action: chooseHistory)
+                }
+                Button("Refresh") { store.refreshAutomatic?() }.disabled(dock.activeSource == nil)
+                Button(dock.automaticPaused == true ? "Resume" : "Pause") {
+                    if let index = store.docks.firstIndex(where: { $0.id == dock.id }) {
+                        store.docks[index].automaticPaused = dock.automaticPaused != true
+                    }
+                }
+            }
+            Text(dock.activeSource == nil ? "Automatic updates paused" : store.refreshStatus[source] ?? "Waiting for first refresh")
+            Text("Updates every 5 minutes. Mark an item as a favorite to keep it pinned.")
+                .foregroundStyle(.secondary)
+        }
+        .font(.callout).padding(12)
+        .background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func chooseHistory() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = UsageRanking.braveRoot
+        panel.message = "Select the file named History inside your Brave profile folder (Default or Profile 1, for example)."
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        guard file.lastPathComponent == "History",
+              let data = try? file.bookmarkData(options: .minimalBookmark) else {
+            store.refreshStatus[source] = "Select a readable Brave History file."
+            return
+        }
+        UserDefaults.standard.set(data, forKey: "OdockBraveHistoryBookmark")
+        store.refreshAutomatic?()
     }
 }
