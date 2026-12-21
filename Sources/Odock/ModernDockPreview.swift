@@ -89,12 +89,12 @@ struct ModernDockPreview: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edgeAlignment)
             }
-            .frame(height: expanded ? max(220, min(820, (NSScreen.main?.visibleFrame.height ?? 800) - 270)) : 236)
+            .frame(height: expanded ? max(220, min(820, (NSScreen.main?.visibleFrame.height ?? 800) - 270)) : (dock.edge.vertical ? 310 : 200))
             .background {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(LinearGradient(colors: brightBackdrop
-                        ? [Color(red: 0.85, green: 0.92, blue: 0.86), Color(red: 0.59, green: 0.72, blue: 0.84)]
-                        : [Color(red: 0.11, green: 0.26, blue: 0.25), Color(red: 0.09, green: 0.12, blue: 0.21)],
+                        ? [Color(red: 0.90, green: 0.91, blue: 0.93), Color(red: 0.67, green: 0.72, blue: 0.81)]
+                        : [Color(red: 0.23, green: 0.26, blue: 0.32), Color(red: 0.11, green: 0.12, blue: 0.15)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
