@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var searchWindow: NSWindow?
     private var updatesWindow: NSWindow?
+    private var automaticDocks: AutomaticDocks?
     private var reloadWork: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.reloadWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
         }
+        automaticDocks = AutomaticDocks(store: store)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem?.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Odock")
         let menu = NSMenu()
