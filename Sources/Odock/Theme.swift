@@ -1,12 +1,12 @@
 import SwiftUI
 
 enum DockTheme {
-    static let accent = Color(red: 0.56, green: 0.91, blue: 0.81)
-    static let canvas = Color(red: 0.054, green: 0.071, blue: 0.095)
-    static let sidebar = Color(red: 0.074, green: 0.094, blue: 0.123)
-    static let panel = Color(red: 0.094, green: 0.116, blue: 0.154)
-    static let raised = Color(red: 0.13, green: 0.16, blue: 0.20)
-    static let border = Color.white.opacity(0.09)
+    static let accent = Color(red: 0.64, green: 0.78, blue: 0.94)
+    static let canvas = Color(red: 0.090, green: 0.094, blue: 0.106)
+    static let sidebar = Color(red: 0.111, green: 0.116, blue: 0.130)
+    static let panel = Color(red: 0.131, green: 0.137, blue: 0.153)
+    static let raised = Color(red: 0.175, green: 0.182, blue: 0.20)
+    static let border = Color.white.opacity(0.065)
 }
 
 struct StudioCard: ViewModifier {
@@ -26,12 +26,57 @@ struct StudioIcon: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.43, weight: .semibold))
+            .font(.system(size: size * 0.46, weight: .medium))
             .foregroundStyle(selected ? DockTheme.accent : Color.secondary)
             .frame(width: size, height: size)
-            .background(selected ? DockTheme.accent.opacity(0.15) : .white.opacity(0.06),
+            .background(selected ? DockTheme.accent.opacity(0.08) : .white.opacity(0.035),
                         in: RoundedRectangle(cornerRadius: size * 0.27))
             .accessibilityHidden(true)
+    }
+}
+
+struct StudioSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    init(value: Binding<Double>, in range: ClosedRange<Double>, step: Double) {
+        _value = value
+        self.range = range
+        self.step = step
+    }
+
+    var body: some View {
+        Slider(value: Binding(get: { value }, set: { proposed in
+            let ticks = ((proposed - range.lowerBound) / step).rounded()
+            let snapped = range.lowerBound + ticks * step
+            update(snapped)
+        }), in: range)
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+            let increase = press.key == .rightArrow || press.key == .upArrow
+            update(value + (increase ? step : -step))
+            return .handled
+        }
+        .accessibilityAdjustableAction { direction in
+            update(value + (direction == .increment ? step : -step))
+        }
+    }
+
+    private func update(_ proposed: Double) {
+        let bounded = min(range.upperBound, max(range.lowerBound, proposed))
+        if value != bounded { value = bounded }
+    }
+}
+
+struct StudioRowHighlight: ViewModifier {
+    @ViewState private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.contentShape(Rectangle())
+            .background(Color.primary.opacity(hovered ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 9))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+            .onHover { hovered = $0 }
     }
 }
 
@@ -41,7 +86,7 @@ struct StudioButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(emphasized ? Color.black : Color.primary)
             .padding(.horizontal, 11).frame(minHeight: 30)
             .background(emphasized ? DockTheme.accent : DockTheme.raised, in: RoundedRectangle(cornerRadius: 8))
