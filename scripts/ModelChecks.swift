@@ -49,6 +49,16 @@ struct ModelChecks {
         let widgetBeforeMove = editing.docks[0].items.last!
         editing.addDock()
         let targetDockID = editing.docks[1].id
+        editing.toggleFavorite(widgetID, in: editID)
+        editing.moveItem(widgetID, from: editID, to: targetDockID)
+        precondition(editing.docks[1].items.last?.favorite == true)
+        let savedFavorites = try JSONDecoder().decode(DockBackup.self, from: editing.backupData())
+        let active = savedFavorites.configuration.profiles.first { $0.id == editing.activeProfileID }
+        precondition(active?.docks[1].items.last?.favorite == true)
+        editing.undoLayout()
+        precondition(editing.docks[0].items.last?.id == widgetID)
+        editing.undoLayout()
+        precondition(editing.docks[0].items.last == widgetBeforeMove)
         let anchor = DockItem(name: "Anchor", kind: .website, target: "https://example.org")
         editing.docks[1].items = [anchor]
         editing.insertDropped([URL(string: "odock-item://move/\(widgetID)")!], into: targetDockID, before: anchor.id)
@@ -112,6 +122,9 @@ struct ModelChecks {
         longDock.pageRows = nil
         let bounds = CGSize(width: 120, height: 300)
         let paged = DockPages(dock: longDock, limit: bounds)
+        precondition(paged.jump(to: "ITEM 17", startingAt: 0)?.id == longDock.items.last?.id)
+        precondition(paged.jump(to: "item 0", startingAt: paged.pages.count - 1)?.page == 0)
+        precondition(paged.jump(to: "missing", startingAt: 0) == nil)
         precondition(paged.pages.count > 1 && paged.size.height <= bounds.height)
         precondition(paged.pages.flatMap { $0.grid.placements.map(\.id) } == longDock.items.map(\.id),
                      "Overflow pages must preserve every item and its order")
