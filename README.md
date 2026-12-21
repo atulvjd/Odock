@@ -21,6 +21,11 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 
 ## Make it yours
 
+- Right-click a dock app, file, or website for quick actions. Copy a link or path, reveal a file in Finder, or move an item to another dock. Choose **Keep in Dock** on a recent app to pin it.
+- Choose **Add to Favorites** from an item’s menu, then use the star in **Search Docks** to filter results across profiles. Favorites stay in their original dock positions.
+- In **Navigate Dock**, type the first letters of an item’s name to jump to it across pages. Press Return to open it or Escape to exit.
+- Use the diagonal arrows in **Dock preview** to inspect a long dock at a larger scale. Hover over an icon to see its name.
+
 - Use **Check for Updates…** in the sidebar or menu bar to check the latest GitHub release. Newer versions offer a Download DMG button. Downloads go to Downloads without replacing existing files; the response size is checked against release metadata. Open the DMG, quit Odock, and replace the app in Applications manually. The updater does not install or relaunch automatically.
 
 - Choose Personal, Work, or Study in the sidebar to switch between independent saved dock layouts. Existing docks seed all three profiles. **Control + Option + Command + P** cycles profiles; the menu bar also offers Next Profile.
