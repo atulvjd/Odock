@@ -1,10 +1,35 @@
 import Foundation
+import SQLite3
 
 @main
 struct ModelChecks {
     @MainActor static func main() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("odock-check-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let history = directory.appendingPathComponent("History")
+        var db: OpaquePointer?
+        precondition(sqlite3_open(history.path, &db) == SQLITE_OK)
+        let fixture = """
+        CREATE TABLE urls(id INTEGER, url TEXT, hidden INTEGER);
+        CREATE TABLE visits(url INTEGER, visit_time INTEGER, transition INTEGER);
+        INSERT INTO urls VALUES (1,'https://example.com/search?q=test',0),
+          (2,'https://www.example.com/page',0),(3,'https://other.org/',0),
+          (4,'https://login.example.com/',0),(5,'https://old.org/',0);
+        INSERT INTO visits VALUES (1,11644471600000000,0),(2,11644472600000000,0),
+          (3,11644473500000000,0),(3,11644473500000001,0),
+          (4,11644473500000000,0),(5,1000,0);
+        """
+        precondition(sqlite3_exec(db, fixture, nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(db)
+        let sites = try UsageRanking.websites(at: history, now: Date(timeIntervalSince1970: 0))
+        precondition(sites.map(\.target) == ["https://www.example.com/", "https://other.org/"])
+        var initial = AutomaticSource.brave.merge(sites, into: [])
+        initial[1].favorite = true
+        let manual = DockItem(name: "Manual", kind: .website, target: "https://manual.org/")
+        let merged = AutomaticSource.brave.merge(sites, into: initial + [manual])
+        precondition(merged == [initial[1], manual, initial[0]])
+        precondition(AutomaticSource.brave.merge([sites[1]], into: merged) == [initial[1], manual])
         precondition(UpdateChecker.isNewer("v1.11.0", than: "1.9.0"))
         precondition(!UpdateChecker.isNewer("v1.9.0", than: "1.10.0"))
         precondition(!UpdateChecker.isNewer("v1.11.0", than: "1.11.0"))
