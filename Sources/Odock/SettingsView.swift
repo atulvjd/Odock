@@ -114,11 +114,10 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 11) {
-                StudioIcon(symbol: "square.stack.3d.up.fill", selected: true, size: 38)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Odock").font(.system(size: 21, weight: .bold))
-                    Text("Workspace").font(.caption).foregroundStyle(.secondary)
-                }
+                Image(systemName: "square.stack.3d.up.fill").accessibilityHidden(true)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(DockTheme.accent)
+                Text("Odock").font(.system(size: 19, weight: .semibold))
                 Spacer(minLength: 0)
             }
             .padding(.bottom, 23)
@@ -132,7 +131,7 @@ struct SettingsView: View {
             .padding(.bottom, 22)
 
             HStack {
-                Text("Docks").font(.subheadline.weight(.semibold))
+                Text("Docks").font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
                 Menu {
                     Button("New empty dock") { store.addDock() }
@@ -151,21 +150,21 @@ struct SettingsView: View {
                     ForEach(store.docks) { dock in
                         Button { store.selectedID = dock.id } label: {
                             HStack(spacing: 9) {
-                                StudioIcon(symbol: dock.edge.symbol, selected: dock.id == store.selectedID)
+                                Image(systemName: dock.edge.symbol)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(dock.id == store.selectedID ? DockTheme.accent : Color.secondary)
+                                    .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(dock.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                                     Text(dock.enabled ? "\(dock.items.count) items · \(dock.edge.title)" : "Disabled")
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
-                                if dock.id == store.selectedID {
-                                    Image(systemName: "chevron.right").font(.caption2.weight(.bold))
-                                        .foregroundStyle(DockTheme.accent)
-                                }
                             }
-                            .padding(8)
-                            .background(dock.id == store.selectedID ? DockTheme.accent.opacity(0.10) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 11))
+                            .padding(.horizontal, 8).padding(.vertical, 10)
+                            .background(dock.id == store.selectedID ? Color.white.opacity(0.075) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 9))
+                            .modifier(StudioRowHighlight())
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -220,30 +219,34 @@ struct SettingsView: View {
         return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 13) {
-                    StudioIcon(symbol: dock.edge.symbol, selected: true, size: 48)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(dock.name).font(.system(size: 30, weight: .semibold)).lineLimit(1)
+                        Text(dock.name).font(.system(size: 24, weight: .semibold)).lineLimit(1)
                         Text("\(dock.items.count) items · \(dock.edge.title) edge · \(dock.screenIndex == -1 ? "All displays" : "Selected display")")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
                     Button(action: openSearch) {
-                        Label("Search", systemImage: "magnifyingglass").padding(.horizontal, 4)
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                            Text("Search")
+                            Text("⌘K").foregroundStyle(.secondary)
+                        }
                     }
                     .buttonStyle(StudioButtonStyle())
                     .keyboardShortcut("k", modifiers: .command).help("Search all docks (⌘K)")
                     Toggle("Enabled", isOn: $store.docks[index].enabled).toggleStyle(.switch).fixedSize()
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 20) {
                     ForEach(sections, id: \.0) { name, symbol in
                         Button { section = name } label: {
                             Label(name, systemImage: symbol)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(section == name ? DockTheme.accent : Color.secondary)
-                                .padding(.horizontal, 12).padding(.vertical, 9)
-                                .background(section == name ? DockTheme.accent.opacity(0.12) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 9))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(section == name ? Color.primary : Color.secondary)
+                                .padding(.vertical, 12)
+                                .overlay(alignment: .bottom) {
+                                    if section == name { Capsule().fill(DockTheme.accent).frame(height: 2) }
+                                }
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -253,8 +256,9 @@ struct SettingsView: View {
                     if section == "Items" { Toggle("Arrange", isOn: $store.arranging).toggleStyle(.switch).fixedSize() }
                 }
             }
-            .padding(.horizontal, 25).padding(.vertical, 21)
-            .background(DockTheme.sidebar)
+            .controlSize(.small)
+            .padding(.horizontal, 26).padding(.top, 20)
+            .background(DockTheme.canvas)
             Rectangle().fill(DockTheme.border).frame(height: 1)
             if drafts[dock.id] != nil {
                 HStack(spacing: 10) {
@@ -286,28 +290,26 @@ struct SettingsView: View {
                         }
                         if section == "Items" {
 
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack {
-                                Text("Dock items").font(.headline)
-                                Spacer()
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 14) {
+                                if !dock.items.isEmpty {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                                        TextField("Filter items", text: $itemQuery).textFieldStyle(.plain)
+                                        if !itemQuery.isEmpty {
+                                            Button { itemQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                                .buttonStyle(.plain).accessibilityLabel("Clear item search")
+                                        }
+                                    }
+                                    .padding(.horizontal, 11).frame(height: 32)
+                                    .background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 9))
+                                }
                                 Menu {
                                     Button("Browse library…") { library = true }
                                     Button("New item…") { editingItem = DockItem(name: "", kind: .application, target: "") }
                                     Button("Widget gallery…") { gallery = true }
                                 } label: { Label("Add item", systemImage: "plus") }
                                 .fixedSize()
-                            }
-                            if !dock.items.isEmpty {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                                    TextField("Find an item", text: $itemQuery).textFieldStyle(.plain)
-                                    if !itemQuery.isEmpty {
-                                        Button { itemQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
-                                            .buttonStyle(.plain).accessibilityLabel("Clear item search")
-                                    }
-                                }
-                                .padding(9)
-                                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                             }
                             if dock.items.isEmpty {
                                 VStack(spacing: 8) {
@@ -321,14 +323,18 @@ struct SettingsView: View {
                                 LazyVStack(spacing: 0) {
                                     ForEach(visibleItems, id: \.element.id) { itemIndex, item in
                                         HStack(spacing: 12) {
-                                            ItemIcon(item: item, size: 25).frame(width: 35, height: 35)
-                                                .background(DockTheme.raised, in: RoundedRectangle(cornerRadius: 8))
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(item.name.isEmpty ? item.kind.title : item.name).fontWeight(.medium)
+                                            if item.isPlainDivider {
+                                                Rectangle().fill(.secondary.opacity(0.32)).frame(width: 32, height: 1)
+                                                Text("Separator").font(.caption).foregroundStyle(.secondary)
+                                                Rectangle().fill(.secondary.opacity(0.32)).frame(height: 1)
+                                            } else {
+                                                ItemIcon(item: item, size: 27).frame(width: 32, height: 32)
+                                                Text(item.name.isEmpty ? item.kind.title : item.name)
+                                                    .lineLimit(1).truncationMode(.middle)
+                                                Spacer(minLength: 8)
                                                 Text(item.kind == .shortcut ? item.keyLabel : item.kind.title)
                                                     .font(.caption).foregroundStyle(.secondary)
                                             }
-                                            Spacer()
                                             if item.favorite == true {
                                                 Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel("Favorite")
                                             }
@@ -351,15 +357,16 @@ struct SettingsView: View {
                                                 Button("Remove item", role: .destructive) { store.docks[index].items.removeAll { $0.id == item.id } }
                                             } label: { Image(systemName: "ellipsis.circle").frame(width: 24, height: 24) }
                                             .menuIndicator(.hidden).fixedSize().accessibilityLabel("Item actions")
-                                        }.buttonStyle(.borderless).padding(.vertical, 8)
-                                        if item.id != visibleItems.last?.element.id { Divider().padding(.leading, 47) }
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .tint(Color.secondary)
+                                        .padding(.horizontal, 10).padding(.vertical, 7)
+                                        .modifier(StudioRowHighlight())
                                     }
                                 }
+                                .modifier(StudioCard(padding: 6))
                             }
-                        }.modifier(StudioCard())
                         }
-                        if section == "Behavior" {
-                            Button("Delete dock", role: .destructive) { confirmDelete = true }.buttonStyle(.borderless)
                         }
                     }.padding(.horizontal, 24).padding(.vertical, 20)
                 }.id(section)
@@ -448,7 +455,7 @@ struct SettingsView: View {
             if dock.autoArrange {
                 HStack {
                     Text("Dock gap").font(.caption)
-                    Slider(value: config.edgeGap, in: 0...120, step: 4).accessibilityLabel("Dock gap")
+                    StudioSlider(value: config.edgeGap, in: 0...120, step: 4).accessibilityLabel("Dock gap")
                     Text("\(Int(dock.edgeGap)) pt").font(.caption.monospacedDigit())
                 }
                 Text("Uses this gap between docks and centers the group. Manual offsets are ignored.")
@@ -466,26 +473,28 @@ struct SettingsView: View {
             }
             HStack {
                 Text("Item gap").font(.caption)
-                Slider(value: config.itemGap, in: 0...32, step: 2).accessibilityLabel("Item gap")
+                StudioSlider(value: config.itemGap, in: 0...32, step: 2).accessibilityLabel("Item gap")
                 Text("\(Int(dock.itemGap)) pt").font(.caption.monospacedDigit())
             }
             HStack {
                 Text("Group spacing").font(.caption)
-                Slider(value: Binding(get: { config.wrappedValue.groupSpacing ?? config.wrappedValue.iconSize + 3 },
-                                      set: { config.wrappedValue.groupSpacing = $0 }), in: 0...68, step: 1)
+                StudioSlider(value: Binding(
+                    get: { config.wrappedValue.groupSpacing ?? config.wrappedValue.iconSize + 3 },
+                    set: { config.wrappedValue.groupSpacing = $0 }
+                ), in: 0...68, step: 1)
                     .accessibilityLabel("Group spacing")
                 Text("\(Int(dock.groupSpacing ?? dock.iconSize + 3)) pt").font(.caption.monospacedDigit())
             }
-            Text("Group spacing adjusts plain dividers. Edit a divider in Items to give it its own spacing and line thickness.")
+            Text("Edit a divider in Items to adjust its spacing and thickness individually.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { Text("Icon size"); Spacer(); Text("\(Int(dock.iconSize)) px").foregroundStyle(.secondary) }.font(.caption)
-                    Slider(value: config.iconSize, in: 28...64, step: 2)
+                    StudioSlider(value: config.iconSize, in: 28...64, step: 2)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { Text("Position offset"); Spacer(); Text("\(Int(dock.offset)) px").foregroundStyle(.secondary) }.font(.caption)
-                    Slider(value: config.offset, in: -400...400, step: 10)
+                    StudioSlider(value: config.offset, in: -400...400, step: 10)
                         .disabled(dock.autoArrange)
                 }
             }
@@ -515,7 +524,7 @@ struct SettingsView: View {
 
     private func appearanceControls(_ config: Binding<DockConfiguration>) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Appearance").font(.headline)
+            Text("Finishes").font(.headline)
             HStack(spacing: 6) {
                 ForEach(DockFinish.allCases) { finish in
                     Button {
@@ -553,25 +562,38 @@ struct SettingsView: View {
             if #available(macOS 26.0, *), DockSurface.isLiquidGlass(config.wrappedValue.dockStyle) {
                 Toggle("Use macOS accent color", isOn: config.liquidGlassUsesSystemAccent)
             } else {
-                Picker("Accent color", selection: config.accentName) {
+                HStack(spacing: 9) {
+                    Text("Accent color")
+                    Spacer()
                     ForEach(["violet", "blue", "cyan", "green", "orange", "pink", "white"], id: \.self) { name in
-                        Text(name.capitalized).tag(name)
+                        let selected = config.wrappedValue.accentName == name
+                        Button { config.wrappedValue.accentName = name } label: {
+                            Circle().fill(DockAppearance.accent(name))
+                                .frame(width: 16, height: 16)
+                                .padding(3)
+                                .overlay(Circle().strokeBorder(.primary.opacity(selected ? 0.85 : 0), lineWidth: 1.5))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(name.capitalized)
+                        .accessibilityLabel(name.capitalized + " accent")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
             HStack {
                 Text("Background opacity").font(.caption)
-                Slider(value: config.backgroundOpacity, in: 0.1...1, step: 0.05)
+                StudioSlider(value: config.backgroundOpacity, in: 0.1...1, step: 0.05)
                 Text("\(Int(config.wrappedValue.backgroundOpacity * 100))%").font(.caption.monospacedDigit())
             }
             HStack {
                 Text("Corner radius").font(.caption)
-                Slider(value: config.cornerRadius, in: 0...40, step: 2)
+                StudioSlider(value: config.cornerRadius, in: 0...40, step: 2)
                 Text("\(Int(config.wrappedValue.cornerRadius)) px").font(.caption.monospacedDigit())
             }
             HStack {
                 Text("Hover magnification").font(.caption)
-                Slider(value: config.magnification, in: 1...1.5, step: 0.05).accessibilityLabel("Hover magnification")
+                StudioSlider(value: config.magnification, in: 1...1.5, step: 0.05).accessibilityLabel("Hover magnification")
                 Text(config.wrappedValue.magnification.formatted(.number.precision(.fractionLength(2))) + "×").font(.caption.monospacedDigit())
             }
             Picker("Neighboring icons", selection: config.magnificationNeighbors) {
@@ -625,7 +647,7 @@ struct SettingsView: View {
                 }.padding(.top, 10)
             }
             Toggle("Show running-app indicators", isOn: config.showRunningIndicators)
-            Text("Right-click a running app for its windows, Hide, and Quit. Liquid Glass uses the native material on macOS 26 and later. Clear shows more of the background. Earlier versions use frosted glass.")
+            Text("Right-click a running app to switch windows, hide it, or quit.")
                 .font(.caption).foregroundStyle(.secondary)
         }.modifier(StudioCard())
     }
@@ -657,6 +679,10 @@ struct SettingsView: View {
                         .disabled(!config.wrappedValue.automaticallyHides)
                 }.padding(.top, 10)
             }
+            Divider()
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label("Delete dock", systemImage: "trash").foregroundStyle(.red)
+            }.buttonStyle(.plain)
         }.modifier(StudioCard())
     }
 
@@ -668,7 +694,7 @@ struct SettingsView: View {
                 Text(value.wrappedValue.formatted(.number.precision(.fractionLength(2))) + " s")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
-            Slider(value: value, in: range, step: 0.05).accessibilityLabel(title)
+            StudioSlider(value: value, in: range, step: 0.05).accessibilityLabel(title)
             Text(subtitle).font(.caption).foregroundStyle(.secondary)
         }
     }
