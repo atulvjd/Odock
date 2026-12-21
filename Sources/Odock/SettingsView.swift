@@ -329,9 +329,14 @@ struct SettingsView: View {
                                                     .font(.caption).foregroundStyle(.secondary)
                                             }
                                             Spacer()
+                                            if item.favorite == true {
+                                                Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel("Favorite")
+                                            }
                                             Button { editingItem = item } label: { Image(systemName: "pencil").frame(width: 24, height: 24) }
                                                 .help("Edit item").accessibilityLabel("Edit item")
                                             Menu {
+                                                DockItemActions(store: store, dockID: dock.id, item: item)
+                                                Divider()
                                                 Button("Duplicate") {
                                                     var copy = item
                                                     copy.id = UUID()

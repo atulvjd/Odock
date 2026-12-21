@@ -48,6 +48,25 @@ extension DockStore {
         draggingItemID = nil
     }
 
+    func toggleFavorite(_ id: UUID, in dockID: UUID) {
+        guard let dock = docks.firstIndex(where: { $0.id == dockID }),
+              let index = docks[dock].items.firstIndex(where: { $0.id == id }) else { return }
+        let favorite = docks[dock].items[index].favorite == true
+        docks[dock].items[index].favorite = favorite ? nil : true
+    }
+
+    func moveItem(_ id: UUID, from source: UUID, to destination: UUID) {
+        guard source != destination,
+              let from = docks.firstIndex(where: { $0.id == source }),
+              let to = docks.firstIndex(where: { $0.id == destination }),
+              let index = docks[from].items.firstIndex(where: { $0.id == id }),
+              !docks[to].items.contains(where: { $0.id == id }) else { return }
+        var updated = docks
+        let item = updated[from].items.remove(at: index)
+        updated[to].items.append(item)
+        docks = updated
+    }
+
     func resizeWidget(_ itemID: UUID, dockID: UUID, columns: Int, rows: Int) {
         guard let dock = docks.firstIndex(where: { $0.id == dockID }),
               let item = docks[dock].items.firstIndex(where: { $0.id == itemID && $0.kind == .widget }) else { return }
@@ -55,6 +74,46 @@ extension DockStore {
         updated.columnSpan = min(4, max(1, columns))
         updated.rowSpan = min(4, max(1, rows))
         docks[dock].items[item] = updated
+    }
+}
+
+struct DockItemActions: View {
+    let store: DockStore
+    let dockID: UUID
+    let item: DockItem
+
+    var body: some View {
+        if item.kind == .application || item.kind == .file {
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.target)])
+            }
+        }
+        if [.website, .file, .application].contains(item.kind) {
+            Button(item.kind == .website ? "Copy Link" : "Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(item.target, forType: .string)
+            }
+        }
+        if let dock = store.docks.first(where: { $0.id == dockID }) {
+            if dock.items.contains(where: { $0.id == item.id }) {
+                if item.kind != .separator && item.kind != .spacer {
+                    Button(item.favorite == true ? "Remove from Favorites" : "Add to Favorites") {
+                        store.toggleFavorite(item.id, in: dockID)
+                    }
+                }
+                if store.docks.count > 1 {
+                    Menu("Move to Dock") {
+                        ForEach(store.docks.filter { $0.id != dockID }) { other in
+                            Button(other.name) { store.moveItem(item.id, from: dockID, to: other.id) }
+                        }
+                    }
+                }
+            } else if item.kind == .application {
+                Button("Keep in Dock") {
+                    store.insertDropped([URL(fileURLWithPath: item.target)], into: dockID)
+                }
+            }
+        }
     }
 }
 
