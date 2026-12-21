@@ -31,6 +31,7 @@ extension DockAppearance {
 struct DockSurface: View {
     let dock: DockConfiguration
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewState private var systemAccent = NSColor.controlAccentColor
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: dock.cornerRadius, style: .continuous) }
@@ -45,7 +46,16 @@ struct DockSurface: View {
         } else {
             classicSurface
                 .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.04 : 0.02)))
-                .overlay(shape.strokeBorder(.primary.opacity(0.16), lineWidth: 1))
+                .overlay {
+                    if contrast == .increased {
+                        shape.strokeBorder(.primary.opacity(0.45), lineWidth: 1)
+                    } else if dock.dockStyle != "prism" || reduceTransparency {
+                        shape.strokeBorder(LinearGradient(
+                            colors: [.primary.opacity(0.16), .primary.opacity(0.055)],
+                            startPoint: .top, endPoint: .bottom
+                        ), lineWidth: 1)
+                    }
+                }
                 .opacity(reduceTransparency ? 1 : dock.backgroundOpacity)
         }
     }
@@ -70,13 +80,13 @@ struct DockSurface: View {
             shape.fill(dark ? .regularMaterial : .thickMaterial)
                 .overlay {
                     shape.fill(LinearGradient(
-                        colors: [accent.opacity(dark ? 0.23 : 0.16), .clear, .black.opacity(dark ? 0.27 : 0.03)],
+                        colors: [accent.opacity(dark ? 0.16 : 0.12), .clear, .black.opacity(dark ? 0.27 : 0.03)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
                 }
                 .overlay {
                     shape.strokeBorder(LinearGradient(
-                        colors: [.white.opacity(dark ? 0.38 : 0.75), .clear, accent.opacity(0.32)],
+                        colors: [.white.opacity(dark ? 0.24 : 0.55), .clear, accent.opacity(0.20)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ), lineWidth: 1)
                 }
