@@ -115,6 +115,7 @@ struct DockItem: Identifiable, Codable, Equatable {
     var customSymbol: String? = nil
     var customImage: Data? = nil
     var customColor: String? = nil
+    var favorite: Bool? = nil
     var categoryCollapsed: Bool? = nil
     var separatorSpacing: Double? = nil
     var separatorThickness: Double? = nil

@@ -106,6 +106,7 @@ struct DockCommandSearch: View {
     var edit: () -> Void
     @ViewState private var query = ""
     @ViewState private var selection = 0
+    @ViewState private var favoritesOnly = false
     @FocusState private var focused: Bool
 
     private var results: [Match] {
@@ -114,6 +115,7 @@ struct DockCommandSearch: View {
             let docks = profile.id == store.activeProfileID ? store.docks : profile.docks
             for dock in docks {
                 for item in dock.items where item.kind != .separator && item.kind != .spacer {
+                    if favoritesOnly && item.favorite != true { continue }
                     let context = profile.name + " · " + dock.name
                     let searchable = [context, item.kind.title, item.target].joined(separator: " ")
                     if let rank = DockSearchRank.score(query: query, name: item.name, metadata: searchable) {
@@ -127,7 +129,10 @@ struct DockCommandSearch: View {
             if left.element.rank != right.element.rank { return left.element.rank < right.element.rank }
             let leftActive = left.element.profileID == activeID
             let rightActive = right.element.profileID == activeID
-            return leftActive == rightActive ? left.offset < right.offset : leftActive
+            if leftActive != rightActive { return leftActive }
+            let favorite = left.element.item.favorite == true
+            if favorite != (right.element.item.favorite == true) { return favorite }
+            return left.offset < right.offset
         }.prefix(100).map(\.element))
     }
 
@@ -144,6 +149,18 @@ struct DockCommandSearch: View {
                         if direction == .up { selection = max(0, selection - 1) }
                         if direction == .down { selection = min(matches.count - 1, selection + 1) }
                     }
+                Button {
+                    favoritesOnly.toggle()
+                    selection = 0
+                    focused = true
+                } label: {
+                    Image(systemName: favoritesOnly ? "star.fill" : "star")
+                        .foregroundStyle(favoritesOnly ? Color.yellow : Color.secondary)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .help(favoritesOnly ? "Show all items" : "Show favorites only")
+                .accessibilityLabel(favoritesOnly ? "Show all items" : "Show favorites only")
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).accessibilityLabel("Clear search")
@@ -162,6 +179,9 @@ struct DockCommandSearch: View {
                                         Text(match.context).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                     Spacer()
+                                    if match.item.favorite == true {
+                                        Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                                    }
                                     if selection == index {
                                         Image(systemName: match.opensSettings ? "gearshape" : "return")
                                             .foregroundStyle(.secondary)
@@ -177,12 +197,15 @@ struct DockCommandSearch: View {
                         }
                         if matches.isEmpty {
                             ContentUnavailableView("No items found", systemImage: "magnifyingglass",
-                                                   description: Text("Try a different name or dock."))
+                                                   description: Text(favoritesOnly ? "Add favorites from an item’s menu or turn off the star filter." : "Try a different name or dock."))
                                 .padding(.vertical, 20)
                         }
                     }.padding(8)
                 }
                 .onChange(of: selection) { _, value in if matches.indices.contains(value) { proxy.scrollTo(matches[value].id, anchor: nil) } }
+                .onChange(of: favoritesOnly) { _, _ in
+                    if let first = matches.first { proxy.scrollTo(first.id, anchor: .top) }
+                }
                 .onChange(of: query) { _, _ in
                     selection = 0
                     if let first = matches.first { proxy.scrollTo(first.id, anchor: .top) }
