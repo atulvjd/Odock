@@ -14,6 +14,7 @@ struct ModernDockPreview: View {
     @ViewState private var folderIDs: Set<UUID> = []
     @ViewState private var revealed = true
     @ViewState private var replay = 0
+    @ViewState private var expanded = false
 
     private var availableSize: CGSize {
         let size = displaySize ?? CGSize(width: 1440, height: 900)
@@ -21,13 +22,34 @@ struct ModernDockPreview: View {
     }
 
     var body: some View {
+        previewCard(expanded: false)
+            .sheet(isPresented: $expanded) {
+                previewCard(expanded: true)
+                    .frame(width: min(780, (NSScreen.main?.visibleFrame.width ?? 1000) - 100))
+                    .padding(16)
+                    .background(DockTheme.canvas)
+            }
+    }
+
+    private func previewCard(expanded: Bool) -> some View {
         let layout = DockPages(dock: dock, limit: availableSize)
         let index = min(pageIndex, layout.pages.count - 1)
         let page = layout.pages[index]
-        VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Label("Dock preview", systemImage: "display").font(.subheadline.weight(.semibold))
                 Spacer(minLength: 4)
+                Button {
+                    folder = nil
+                    hovered = nil
+                    self.expanded.toggle()
+                } label: {
+                    Image(systemName: expanded ? "xmark" : "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .help(expanded ? "Close preview" : "Expand preview")
+                .accessibilityLabel(expanded ? "Close preview" : "Expand preview")
                 Button {
                     brightBackdrop.toggle()
                 } label: {
@@ -67,7 +89,7 @@ struct ModernDockPreview: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edgeAlignment)
             }
-            .frame(height: 236)
+            .frame(height: expanded ? max(220, min(820, (NSScreen.main?.visibleFrame.height ?? 800) - 270)) : 236)
             .background {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(LinearGradient(colors: brightBackdrop
@@ -78,7 +100,8 @@ struct ModernDockPreview: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             HStack {
-                Text("\(dock.edge.title) edge").font(.caption).foregroundStyle(.secondary)
+                Text(page.dock.items.first { $0.id == hovered }?.name ?? "\(dock.edge.title) edge")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 2)
                 if layout.pages.count > 1 {
                     DockPageControls(selection: index, count: layout.pages.count) {
@@ -102,6 +125,7 @@ struct ModernDockPreview: View {
         .modifier(StudioCard(padding: 14))
         .onChange(of: dock.id) { _, _ in pageIndex = 0; folder = nil; hovered = nil; replay = 0; revealed = true }
         .onChange(of: layout.pages.count) { _, count in pageIndex = min(pageIndex, count - 1) }
+        .onChange(of: self.expanded) { _, _ in hovered = nil; folder = nil }
         .task(id: dock.items) {
             folderIDs = Set(dock.items.filter { item in
                 item.kind == .smartFolder || (item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)))
