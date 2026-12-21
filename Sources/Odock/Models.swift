@@ -115,6 +115,7 @@ struct DockItem: Identifiable, Codable, Equatable {
     var customSymbol: String? = nil
     var customImage: Data? = nil
     var customColor: String? = nil
+    var automaticItem: Bool? = nil
     var favorite: Bool? = nil
     var categoryCollapsed: Bool? = nil
     var separatorSpacing: Double? = nil
@@ -180,6 +181,9 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var automaticallyHides = true
     var animatesAppLaunch = true
     var recentAppCount = 0
+    var automaticSource: AutomaticSource? = nil
+    var automaticPaused: Bool? = nil
+    var activeSource: AutomaticSource? { enabled && automaticPaused != true ? automaticSource : nil }
     var surfacePadding: Double? = nil
     var hoverHighlightStrength: Double? = nil
     var controlTileOpacity: Double? = nil
@@ -207,7 +211,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
 
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
-        case automaticallyHides, animatesAppLaunch, recentAppCount
+        case automaticallyHides, animatesAppLaunch, recentAppCount, automaticSource, automaticPaused
         case groupSpacing, magnificationNeighbors, displayOverrides
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
         case surfacePadding, hoverHighlightStrength, controlTileOpacity, indicatorScale
@@ -217,6 +221,8 @@ extension DockConfiguration {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        automaticPaused = try values.decodeIfPresent(Bool.self, forKey: .automaticPaused)
+        automaticSource = try values.decodeIfPresent(AutomaticSource.self, forKey: .automaticSource)
         id = try values.decode(UUID.self, forKey: .id)
         name = try values.decode(String.self, forKey: .name)
         edge = try values.decode(Edge.self, forKey: .edge)
@@ -376,6 +382,20 @@ final class DockStore: ObservableObject {
     @Published private(set) var undoStack: [[DockConfiguration]] = []
     @Published private(set) var redoStack: [[DockConfiguration]] = []
     private var restoringHistory = false
+    @Published var refreshStatus: [AutomaticSource: String] = [:]
+    var refreshAutomatic: (() -> Void)?
+
+    func applyAutomaticItems(_ ranked: [AutomaticSource: [DockItem]]) {
+        var updated = docks
+        for index in updated.indices where updated[index].enabled {
+            guard let source = updated[index].activeSource, let items = ranked[source], !items.isEmpty else { continue }
+            updated[index].items = source.merge(items, into: updated[index].items)
+        }
+        guard updated != docks else { return }
+        restoringHistory = true
+        docks = updated
+        restoringHistory = false
+    }
     func clearHistory() { undoStack = []; redoStack = [] }
     func undoLayout() {
         guard let previous = undoStack.popLast() else { return }
