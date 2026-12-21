@@ -65,6 +65,8 @@ struct ApplicationDockItem: View {
         }
         .help(item.name)
         .contextMenu {
+            DockItemActions(store: store, dockID: dock.id, item: item)
+            Divider()
             if let application {
                 Button("Show windows…") { loadWindows(); windowsVisible = true }
                 Button("Bring to front") { application.activate(options: [.activateAllWindows]) }
