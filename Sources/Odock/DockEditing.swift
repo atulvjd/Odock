@@ -21,7 +21,8 @@ extension DockStore {
                 } else {
                     guard let source = updated[sourceDock].items.firstIndex(where: { $0.id == id }),
                           !items.contains(where: { $0.id == id }) else { continue }
-                    let moving = updated[sourceDock].items.remove(at: source)
+                    var moving = updated[sourceDock].items.remove(at: source)
+                    moving.automaticItem = nil
                     items.insert(moving, at: insertion)
                 }
                 insertion += 1
@@ -62,7 +63,8 @@ extension DockStore {
               let index = docks[from].items.firstIndex(where: { $0.id == id }),
               !docks[to].items.contains(where: { $0.id == id }) else { return }
         var updated = docks
-        let item = updated[from].items.remove(at: index)
+        var item = updated[from].items.remove(at: index)
+        item.automaticItem = nil
         updated[to].items.append(item)
         docks = updated
     }
