@@ -72,11 +72,29 @@ struct WebsiteIcon: View {
     let target: String
     let size: CGFloat
     @ViewState private var image: NSImage?
+    @ViewState private var darkBacking = false
+
+    // Sample a small copy once when loading a light glyph on transparency.
+    private static func needsContrast(_ image: NSImage) -> Bool {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let context = CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8,
+                                      bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data else { return false }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
+        var alpha = 0, light = 0
+        for i in stride(from: 0, to: 1024, by: 4) {
+            alpha += Int(bytes[i+3])
+            light += Int(min(bytes[i], bytes[i+1], bytes[i+2]))
+        }
+        return alpha > 0 && alpha < 60000 && light * 10 > alpha * 8
+    }
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.25).fill(Color.blue.gradient)
             if let image {
-                RoundedRectangle(cornerRadius: size * 0.25).fill(.white)
+                RoundedRectangle(cornerRadius: size * 0.25).fill(darkBacking ? Color(white: 0.13) : Color.white)
                 Image(nsImage: image).resizable().scaledToFit().padding(size * 0.1)
             } else {
                 Image(systemName: "globe").font(.system(size: size * 0.48, weight: .medium)).foregroundStyle(.white)
@@ -88,6 +106,7 @@ struct WebsiteIcon: View {
             image = nil
             let loaded = await WebsiteIconCache.shared.image(for: target)
             guard !Task.isCancelled else { return }
+            darkBacking = loaded.map(Self.needsContrast) ?? false
             image = loaded
         }
     }
