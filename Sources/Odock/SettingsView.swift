@@ -12,6 +12,7 @@ struct SettingsView: View {
     @ViewState private var showingUpdates = false
     @ViewState private var section = "Items"
     @ViewState private var showingGeneral = false
+    @AppStorage("StudioGridMode") private var gridMode = true
     @ViewState private var itemQuery = ""
     @ViewState private var drafts: [UUID: DockConfiguration] = [:]
     @ViewState private var screens = NSScreen.screens
@@ -41,6 +42,11 @@ struct SettingsView: View {
             guard let id = store.selectedID else { return false }
             store.insertDropped(urls, into: id)
             return !urls.isEmpty
+        }
+        .onReceive(store.$requestedItem.compactMap { $0 }) { item in
+            section = "Items"
+            editingItem = item
+            DispatchQueue.main.async { store.requestedItem = nil }
         }
         .onDisappear { store.arranging = false }
         .onChange(of: store.activeProfileID) { _, _ in drafts.removeAll() }
@@ -115,8 +121,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 11) {
                 Image(systemName: "square.stack.3d.up.fill").accessibilityHidden(true)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(DockTheme.accent)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.white).frame(width: 32, height: 32)
+                    .background(LinearGradient(colors: [.cyan, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.22)))
                 Text("Odock").font(.system(size: 19, weight: .semibold))
                 Spacer(minLength: 0)
             }
@@ -155,19 +163,38 @@ struct SettingsView: View {
                                     .foregroundStyle(dock.id == store.selectedID ? DockTheme.accent : Color.secondary)
                                     .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(dock.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(dock.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
                                     Text(dock.enabled ? "\(dock.items.count) items · \(dock.edge.title)" : "Disabled")
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                             }
-                            .padding(.horizontal, 8).padding(.vertical, 10)
-                            .background(dock.id == store.selectedID ? Color.white.opacity(0.075) : .clear,
+                            .padding(.horizontal, 9).padding(.vertical, 11)
+                            .background(dock.id == store.selectedID ? DockTheme.accent.opacity(0.13) : .clear,
                                         in: RoundedRectangle(cornerRadius: 9))
                             .modifier(StudioRowHighlight())
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .dropDestination(for: URL.self) { urls, _ in
+                            store.insertDropped(urls, into: dock.id)
+                            return !urls.isEmpty
+                        }
+                        .contextMenu {
+                            Button(dock.enabled ? "Disable dock" : "Enable dock") {
+                                if let i = store.docks.firstIndex(where: { $0.id == dock.id }) { store.docks[i].enabled.toggle() }
+                            }
+                            Button("Duplicate dock") {
+                                var copy = dock
+                                copy.id = UUID()
+                                copy.name += " copy"
+                                copy.hotkeyNumber = 0
+                                copy.enabled = false
+                                for i in copy.items.indices { copy.items[i].id = UUID() }
+                                store.docks.append(copy)
+                                store.selectedID = copy.id
+                            }
+                        }
                         .accessibilityAddTraits(dock.id == store.selectedID ? [.isSelected] : [])
                     }
                 }
@@ -257,7 +284,7 @@ struct SettingsView: View {
                 }
             }
             .controlSize(.small)
-            .padding(.horizontal, 26).padding(.top, 20)
+            .padding(.horizontal, 26).padding(.top, 24)
             .background(DockTheme.canvas)
             Rectangle().fill(DockTheme.border).frame(height: 1)
             if drafts[dock.id] != nil {
@@ -307,7 +334,23 @@ struct SettingsView: View {
                                     .padding(.horizontal, 11).frame(height: 32)
                                     .background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 9))
                                 }
+                                Picker("View", selection: $gridMode) {
+                                    Image(systemName: "square.grid.2x2").tag(true).accessibilityLabel("Grid")
+                                    Image(systemName: "list.bullet").tag(false).accessibilityLabel("List")
+                                }.labelsHidden().pickerStyle(.segmented).frame(width: 76)
+                                Button { gallery = true } label: { Label("Widgets", systemImage: "square.grid.2x2") }
+                                    .buttonStyle(StudioButtonStyle())
                                 Menu {
+                                    Button("Apps, files or folders…") {
+                                        let panel = NSOpenPanel()
+                                        panel.canChooseFiles = true
+                                        panel.canChooseDirectories = true
+                                        panel.allowsMultipleSelection = true
+                                        if panel.runModal() == .OK { store.insertDropped(panel.urls, into: dock.id) }
+                                    }
+                                    Button("Website…") { editingItem = DockItem(name: "", kind: .website, target: "") }
+                                    Button("Separator") { store.docks[index].items.append(DockItem(name: "", kind: .separator, target: "")) }
+                                    Divider()
                                     Button("Browse library…") { library = true }
                                     Button("New item…") { editingItem = DockItem(name: "", kind: .application, target: "") }
                                     Button("Widget gallery…") { gallery = true }
@@ -322,6 +365,16 @@ struct SettingsView: View {
                                         }
                                     }
                                 } label: { Label("Add item", systemImage: "plus") }
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                                .padding(.horizontal, 12).frame(height: 32)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 9).fill(DockTheme.accent)
+                                        .overlay {
+                                            Label("Add item", systemImage: "plus")
+                                                .font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+                                        }
+                                        .allowsHitTesting(false).accessibilityHidden(true)
+                                }
                                 .fixedSize()
                             }
                             if dock.items.isEmpty {
@@ -333,51 +386,17 @@ struct SettingsView: View {
                                 Text("No matching items").foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity).padding(24)
                             } else {
-                                LazyVStack(spacing: 0) {
-                                    ForEach(visibleItems, id: \.element.id) { itemIndex, item in
-                                        HStack(spacing: 12) {
-                                            if item.isPlainDivider {
-                                                Rectangle().fill(.secondary.opacity(0.32)).frame(width: 32, height: 1)
-                                                Text("Separator").font(.caption).foregroundStyle(.secondary)
-                                                Rectangle().fill(.secondary.opacity(0.32)).frame(height: 1)
-                                            } else {
-                                                ItemIcon(item: item, size: 27).frame(width: 32, height: 32)
-                                                Text(item.name.isEmpty ? item.kind.title : item.name)
-                                                    .lineLimit(1).truncationMode(.middle)
-                                                Spacer(minLength: 8)
-                                                Text(item.kind == .shortcut ? item.keyLabel : item.kind.title)
-                                                    .font(.caption).foregroundStyle(.secondary)
-                                            }
-                                            if item.favorite == true {
-                                                Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel("Favorite")
-                                            }
-                                            Button { editingItem = item } label: { Image(systemName: "pencil").frame(width: 24, height: 24) }
-                                                .help("Edit item").accessibilityLabel("Edit item")
-                                            Menu {
-                                                DockItemActions(store: store, dockID: dock.id, item: item)
-                                                Divider()
-                                                Button("Duplicate") {
-                                                    var copy = item
-                                                    copy.id = UUID()
-                                                    copy.name = item.name + " copy"
-                                                    store.docks[index].items.insert(copy, at: itemIndex + 1)
-                                                }
-                                                Button("Move earlier") { store.docks[index].items.swapAt(itemIndex, itemIndex - 1) }
-                                                    .disabled(itemIndex == 0)
-                                                Button("Move later") { store.docks[index].items.swapAt(itemIndex, itemIndex + 1) }
-                                                    .disabled(itemIndex == dock.items.count - 1)
-                                                Divider()
-                                                Button("Remove item", role: .destructive) { store.docks[index].items.removeAll { $0.id == item.id } }
-                                            } label: { Image(systemName: "ellipsis.circle").frame(width: 24, height: 24) }
-                                            .menuIndicator(.hidden).fixedSize().accessibilityLabel("Item actions")
+                                LazyVGrid(columns: itemColumns(width: space.size.width, count: dock.items.count), spacing: gridMode ? 12 : 1) {
+                                    ForEach(visibleItems, id: \.element.id) { _, item in
+                                        StudioItemCell(store: store, dockID: dock.id, item: item, grid: gridMode) {
+                                            editingItem = item
                                         }
-                                        .buttonStyle(.borderless)
-                                        .tint(Color.secondary)
-                                        .padding(.horizontal, 10).padding(.vertical, 7)
-                                        .modifier(StudioRowHighlight())
                                     }
                                 }
-                                .modifier(StudioCard(padding: 6))
+                                .padding(gridMode ? 0 : 6)
+                                .background(gridMode ? Color.clear : DockTheme.panel, in: RoundedRectangle(cornerRadius: 16))
+                                Text("Drag to reorder or move to another dock. Click an item to edit.")
+                                    .font(.callout).foregroundStyle(.secondary).padding(.top, 3)
                             }
                         }
                         }
@@ -387,6 +406,14 @@ struct SettingsView: View {
         }
         .onChange(of: dock.id) { _, _ in itemQuery = "" }
         .background(DockTheme.canvas)
+    }
+
+    private func itemColumns(width: CGFloat, count: Int) -> [GridItem] {
+        guard gridMode else { return [GridItem(.flexible())] }
+        let capacity = max(4, Int((width - 36) / 146))
+        let rows = max(1, (count + capacity - 1) / capacity)
+        let columns = max(4, min(capacity, (count + rows - 1) / rows))
+        return Array(repeating: GridItem(.flexible(), spacing: 12), count: columns)
     }
 
     @ViewBuilder private func arrangementInspector(_ config: Binding<DockConfiguration>) -> some View {
@@ -1132,26 +1159,30 @@ private struct AutomaticDockStatus: View {
     let source: AutomaticSource
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label(source.title, systemImage: "arrow.triangle.2.circlepath").font(.headline)
-                Spacer()
-                if source == .brave {
-                    Button("Choose History…", action: chooseHistory)
-                }
-                Button("Refresh") { store.refreshAutomatic?() }.disabled(dock.activeSource == nil)
-                Button(dock.automaticPaused == true ? "Resume" : "Pause") {
-                    if let index = store.docks.firstIndex(where: { $0.id == dock.id }) {
-                        store.docks[index].automaticPaused = dock.automaticPaused != true
-                    }
-                }
+        HStack(spacing: 12) {
+            StudioIcon(symbol: dock.activeSource == nil ? "pause.fill" : "arrow.triangle.2.circlepath", selected: true, size: 34)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(source.title).font(.headline)
+                Text(dock.activeSource == nil ? "Updates paused" : store.refreshStatus[source] ?? "Waiting for first refresh")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Text(dock.activeSource == nil ? "Automatic updates paused" : store.refreshStatus[source] ?? "Waiting for first refresh")
-            Text("Updates every 5 minutes. Mark an item as a favorite to keep it pinned.")
-                .foregroundStyle(.secondary)
+            Spacer()
+            if source == .brave {
+                Button("Choose History…", action: chooseHistory).buttonStyle(StudioButtonStyle())
+            }
+            Button { store.refreshAutomatic?() } label: { Image(systemName: "arrow.clockwise") }
+                .disabled(dock.activeSource == nil).help("Refresh now").accessibilityLabel("Refresh now")
+            Button {
+                if let index = store.docks.firstIndex(where: { $0.id == dock.id }) {
+                    store.docks[index].automaticPaused = dock.automaticPaused != true
+                }
+            } label: { Image(systemName: dock.automaticPaused == true ? "play.fill" : "pause.fill") }
+            .help(dock.automaticPaused == true ? "Resume updates" : "Pause updates")
+            .accessibilityLabel(dock.automaticPaused == true ? "Resume updates" : "Pause updates")
         }
-        .font(.callout).padding(12)
-        .background(DockTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+        .buttonStyle(StudioButtonStyle())
+        .modifier(StudioCard(padding: 12))
+        .help("Updates every 5 minutes. Star an item to keep it pinned.")
     }
 
     private func chooseHistory() {
