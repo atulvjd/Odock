@@ -547,11 +547,34 @@ struct ItemIcon: View {
                 WebsiteIcon(target: item.target, size: size)
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: size * 0.25).fill(item.kind == .website ? Color.blue.gradient : Color.orange.gradient)
-                    Image(systemName: item.kind.symbol).font(.system(size: size * 0.48, weight: .medium)).foregroundStyle(.white)
+                    RoundedRectangle(cornerRadius: size * 0.25).fill(tileColor.gradient)
+                        .overlay(RoundedRectangle(cornerRadius: size * 0.25).strokeBorder(.white.opacity(0.19)))
+                    Image(systemName: tileSymbol).font(.system(size: size * 0.48, weight: .medium)).foregroundStyle(.white)
                 }
             }
         }.frame(width: size, height: size)
+    }
+    private var tileSymbol: String {
+        if item.kind == .systemControl { return SystemControlKind(rawValue: item.target)?.symbol ?? item.kind.symbol }
+        if item.kind == .widget {
+            let symbols = ["clock":"clock", "calendar":"calendar", "uptime":"timer", "battery":"battery.75",
+                           "spotify":"music.note", "weather":"cloud.sun.fill", "notes":"note.text", "clipboard":"clipboard",
+                           "reminders":"list.bullet", "systemLoad":"cpu", "memory":"memorychip", "focusTimer":"moon.fill",
+                           "dropShelf":"tray.fill", "worldClock":"globe", "monthCalendar":"calendar",
+                           "storage":"internaldrive.fill", "events":"calendar.badge.clock"]
+            return symbols[item.target] ?? item.kind.symbol
+        }
+        return item.kind.symbol
+    }
+    private var tileColor: Color {
+        switch item.kind {
+        case .systemControl: return Color(red: 0.19, green: 0.49, blue: 0.86)
+        case .widget: return .teal
+        case .macShortcut, .shortcut: return .indigo
+        case .launchGroup: return .purple
+        case .smartFolder: return .blue
+        default: return .gray
+        }
     }
     private var iconColor: Color {
         switch item.customColor { case "blue": return .blue; case "green": return .green; case "orange": return .orange; case "pink": return .pink; default: return .purple }
