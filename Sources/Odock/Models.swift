@@ -407,6 +407,8 @@ final class DockStore: ObservableObject {
         undoStack.append(docks); restoringHistory = true; docks = next; restoringHistory = false
         selectedID = docks.first?.id
     }
+    var editInStudio: ((UUID, DockItem) -> Void)?
+    @Published var requestedItem: DockItem?
     @Published var selectedID: UUID?
     @Published var arranging = false
     @Published var draggingItemID: UUID?

@@ -50,7 +50,19 @@ struct DockStrip: View {
             }
         }
         .contextMenu {
-            Button("Edit dock in Settings", action: settings)
+            Button("Edit in Studio…", action: settings)
+            Button("Add apps, files or folders…") {
+                let panel = NSOpenPanel()
+                panel.canChooseFiles = true
+                panel.canChooseDirectories = true
+                panel.allowsMultipleSelection = true
+                NSApp.activate(ignoringOtherApps: true)
+                if panel.runModal() == .OK { store.insertDropped(panel.urls, into: dock.id) }
+            }
+            if dock.activeSource != nil {
+                Button("Refresh now") { store.refreshAutomatic?() }
+            }
+            Divider()
             Button(store.arranging && store.selectedID == dock.id ? "Finish arranging" : "Arrange dock") {
                 if store.arranging && store.selectedID == dock.id { store.arranging = false }
                 else { store.selectedID = dock.id; store.arranging = true }

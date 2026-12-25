@@ -55,6 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.reloadWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
         }
+        store.editInStudio = { [weak self] id, item in
+            guard let self else { return }
+            self.store.selectedID = id
+            self.showSettings()
+            self.store.requestedItem = item
+        }
         automaticDocks = AutomaticDocks(store: store)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem?.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Odock")
@@ -137,7 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.minSize = NSSize(width: 900, height: 680)
             window.contentView = NSHostingView(rootView: SettingsView(store: store, openSearch: { [weak self] in self?.showSearch() }))
             window.isReleasedWhenClosed = false
-            window.center()
+            if !window.setFrameUsingName("OdockStudio") { window.center() }
+            window.setFrameAutosaveName("OdockStudio")
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)

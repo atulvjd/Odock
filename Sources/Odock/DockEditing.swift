@@ -83,6 +83,7 @@ struct DockItemActions: View {
     let store: DockStore
     let dockID: UUID
     let item: DockItem
+    var inStudio = false
 
     var body: some View {
         if item.kind == .application || item.kind == .file {
@@ -98,6 +99,9 @@ struct DockItemActions: View {
         }
         if let dock = store.docks.first(where: { $0.id == dockID }) {
             if dock.items.contains(where: { $0.id == item.id }) {
+                if !inStudio, let edit = store.editInStudio {
+                    Button("Edit in Studio…") { edit(dockID, item) }
+                }
                 if item.kind != .separator && item.kind != .spacer {
                     Button(item.favorite == true ? "Remove from Favorites" : "Add to Favorites") {
                         store.toggleFavorite(item.id, in: dockID)
