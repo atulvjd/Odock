@@ -1,11 +1,11 @@
 import SwiftUI
 
 enum DockTheme {
-    static let accent = Color(red: 0.64, green: 0.78, blue: 0.94)
-    static let canvas = Color(red: 0.090, green: 0.094, blue: 0.106)
-    static let sidebar = Color(red: 0.111, green: 0.116, blue: 0.130)
-    static let panel = Color(red: 0.131, green: 0.137, blue: 0.153)
-    static let raised = Color(red: 0.175, green: 0.182, blue: 0.20)
+    static let accent = Color(red: 0.59, green: 0.80, blue: 1.0)
+    static let canvas = Color(red: 0.066, green: 0.074, blue: 0.092)
+    static let sidebar = Color(red: 0.091, green: 0.101, blue: 0.126)
+    static let panel = Color(red: 0.119, green: 0.133, blue: 0.162)
+    static let raised = Color(red: 0.166, green: 0.182, blue: 0.218)
     static let border = Color.white.opacity(0.065)
 }
 
@@ -123,7 +123,9 @@ struct DockIconFace: View {
                     shape.fill(DockAppearance.accent(dock.accentName).opacity(0.25))
                         .overlay(shape.strokeBorder(DockAppearance.accent(dock.accentName).opacity(0.8)))
                 } else if hovered && dock.hoverHighlight == true {
-                    shape.fill(.primary.opacity(dock.hoverHighlightStrength ?? 0.09))
+                    let intensity = dock.hoverHighlightStrength ?? 0.09
+                    shape.fill(LinearGradient(colors: [.white.opacity(intensity * 1.45), .white.opacity(intensity * 0.35)], startPoint: .top, endPoint: .bottom))
+                        .overlay(shape.strokeBorder(.primary.opacity(intensity)))
                 }
             }
             .contentShape(Rectangle())
@@ -146,7 +148,8 @@ struct DockHoverScale: ViewModifier {
 
     func body(content: Content) -> some View {
         content.scaleEffect(reduceMotion ? 1 : scale, anchor: anchor)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: scale)
+            .shadow(color: .black.opacity(scale > 1 && !reduceMotion ? 0.24 : 0), radius: 4, y: 2)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: scale)
     }
 }
 
