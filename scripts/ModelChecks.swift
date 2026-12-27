@@ -3,10 +3,130 @@ import SQLite3
 
 @main
 struct ModelChecks {
+    @MainActor static func checkMacDock(in directory: URL) throws {
+        let test = directory.appendingPathComponent("Mac Dock Fixtures")
+        try FileManager.default.createDirectory(at: test, withIntermediateDirectories: true)
+        func file(_ name: String) throws -> [String: Any] {
+            let path = test.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+            return ["tile-type": "file-tile", "tile-data": ["file-data": ["_CFURLString": path.absoluteString]]]
+        }
+        let a = try file("One App.app"), b = try file("Two.app"), c = try file("Recent.app")
+        let missing: [String: Any] = ["tile-type":"file-tile", "tile-data":["file-label":"Missing"]]
+        let link: [String: Any] = ["tile-type":"url-tile", "tile-data":["url":["_CFURLString":"https://example.org/docs"]]]
+        var values: [String: Any] = [
+            "orientation":"left", "tilesize":42, "largesize":63, "magnification":true,
+            "autohide":true, "show-process-indicators":false, "launchanim":false,
+            "persistent-apps":[a,b,missing], "persistent-others":[try file("Downloads"), link],
+            "recent-apps":[a,c], "autohide-delay":-1, "autohide-time-modifier":0
+        ]
+        precondition(MacDockSnapshot([:]) == nil)
+        let first = MacDockSnapshot(values)!
+        precondition(first.skipped == ["Missing"])
+        var options = MacDockLink()
+        let mirror = first.configuration(options)
+        precondition(mirror.edge == .left && mirror.iconSize == 42 && mirror.magnification == 1.5)
+        precondition(!mirror.showRunningIndicators && mirror.automaticallyHides && !mirror.animatesAppLaunch)
+        precondition(mirror.revealDelay == 0 && mirror.animationStyle == .instant)
+        precondition(mirror.items.map(\.name) == ["Finder", "One App", "Two", "", "Recent", "", "Downloads", "example.org", "Trash"])
+        precondition(first.configuration(options, updating: mirror) == mirror)
+        let decoded = try JSONDecoder().decode(DockConfiguration.self, from: JSONEncoder().encode(mirror))
+        precondition(decoded == mirror)
+        let running = DockItem(name: "Extra", kind: .application, target: "/Applications/Extra.app")
+        let withRunning = mirror.includingOpenApps([mirror.items[1], running, running])
+        precondition(withRunning.items.count == mirror.items.count + 1 && withRunning.items[3] == running)
+        options.hiddenApps = [URL(fileURLWithPath: mirror.items[1].target).resolvingSymlinksInPath().path]
+        let filtered = first.configuration(options).includingOpenApps([mirror.items[1]])
+        precondition(!filtered.items.contains { $0.name == "One App" })
+        options.hiddenApps = []
+        options.edgeOverride = .top
+        options.includeRecents = false
+        options.includeOthers = false
+        options.includeTrash = false
+        options.allDisplays = true
+        let limited = first.configuration(options)
+        precondition(limited.edge == .top && limited.screenIndex == -1 && limited.items.count == 3)
+
+        let model = DockStore(location: test.appendingPathComponent("configuration.json"))
+        let document = test.appendingPathComponent("document.txt")
+        try Data("Odock".utf8).write(to: document)
+        precondition(DockDocumentDrop.accepts([document], on: mirror.items[1]))
+        precondition(!DockDocumentDrop.accepts([document], on: mirror.items.last!))
+        precondition(!DockDocumentDrop.accepts([test], on: mirror.items[1]))
+        precondition(!DockDocumentDrop.accepts([document, URL(string: "https://example.org")!], on: mirror.items[1]))
+        let original = model.docks
+        model.docks.append(mirror)
+        model.selectedID = mirror.id
+        let edits = model.undoStack.count
+        values["persistent-apps"] = [b,a]
+        values["orientation"] = "right"
+        let changed = MacDockSnapshot(values)!
+        model.updateMirrors(from: changed)
+        precondition(model.undoStack.count == edits && model.docks[0] == original[0])
+        precondition(model.docks.last?.edge == .right && model.docks.last?.items[1].id == mirror.items[2].id)
+        let refreshed = model.docks
+        model.insertDropped([URL(string:"https://example.org")!], into: mirror.id)
+        precondition(model.docks == refreshed)
+        model.docks[1].macDock = nil
+        let independent = model.docks
+        model.updateMirrors(from: first)
+        precondition(model.docks == independent)
+        model.undoLayout()
+        precondition(model.docks == refreshed && model.selectedID == mirror.id)
+        model.undoLayout()
+        precondition(model.docks == original)
+        var strip = mirror
+        strip.edge = .bottom
+        strip.items = (1...22).map { DockItem(name:"Item \($0)", kind:.application, target:"/\($0)") }
+        let ids = strip.items.map(\.id)
+        let screen = CGRect(x: -1600, y: -200, width: 1600, height: 900)
+        for edge in Edge.allCases {
+            strip.edge = edge
+            strip.reserveEdge = edge
+            let frame = strip.usableFrame(screen: screen, visible: screen)
+            let clearance = strip.iconSize * strip.magnification + 26
+            switch edge {
+            case .left: precondition(frame.minX == screen.minX + clearance)
+            case .right: precondition(frame.maxX == screen.maxX - clearance)
+            case .bottom: precondition(frame.minY == screen.minY + clearance)
+            case .top: precondition(frame == screen)
+            }
+            precondition(strip.usableFrame(screen: screen, visible: frame) == frame)
+            strip.reserveEdge = nil
+            precondition(strip.usableFrame(screen: screen, visible: screen) == screen)
+            let limit = edge.vertical ? CGSize(width: 300, height: 830) : CGSize(width: 830, height: 300)
+            let fitted = DockPages(dock: strip, limit: limit)
+            precondition(fitted.pages.count == 1 && fitted.pages[0].dock.iconSize < strip.iconSize)
+            precondition(fitted.pages[0].grid.placements.map(\.id) == ids)
+            precondition(fitted.size.height <= limit.height && fitted.size.width <= limit.width)
+            precondition(edge.vertical ? fitted.pages[0].grid.columns == 1 : fitted.pages[0].grid.rows == 1)
+            let grid = fitted.pages[0].grid
+            for focus in [0, 1, 10, 20, 21] {
+                let zoom = grid.stripPositions(hovered: ids[focus], amount: 1.5, neighbors: 2)
+                precondition(zoom[ids[focus]]!.offset == .zero && zoom[ids[focus]]!.scale > 1)
+                var end: CGFloat = -grid.surfacePadding - 6
+                for placement in grid.placements {
+                    let frame = grid.frame(for: placement)
+                    let pos = zoom[placement.id]!
+                    let center = edge.vertical ? frame.midY + pos.offset.height : frame.midX + pos.offset.width
+                    let radius = fitted.pages[0].dock.iconSize * pos.scale / 2
+                    precondition(center - radius >= end - 0.001)
+                    end = center + radius
+                }
+                precondition(end <= (edge.vertical ? grid.contentSize.height : grid.contentSize.width) + grid.surfacePadding + 6)
+            }
+            precondition(grid.stripPositions(hovered: nil, amount: 1.5, neighbors: 2).isEmpty)
+            let tiny = DockPages(dock: strip, limit: CGSize(width: 300, height: 300))
+            precondition(tiny.pages.count > 1 && tiny.pages.flatMap { $0.dock.items.map(\.id) } == ids)
+        }
+        print("Passed Mac Dock parsing, mirror refresh, independent copy, undo and four-edge strip fitting.")
+    }
+
     @MainActor static func main() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("odock-check-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try checkMacDock(in: directory)
         let history = directory.appendingPathComponent("History")
         var db: OpaquePointer?
         precondition(sqlite3_open(history.path, &db) == SQLITE_OK)
