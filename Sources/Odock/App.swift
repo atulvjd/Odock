@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var searchWindow: NSWindow?
     private var updatesWindow: NSWindow?
+    private var macDockMonitor: MacDockMonitor?
     private var automaticDocks: AutomaticDocks?
     private var reloadWork: DispatchWorkItem?
 
@@ -61,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.showSettings()
             self.store.requestedItem = item
         }
+        macDockMonitor = MacDockMonitor(store: store)
         automaticDocks = AutomaticDocks(store: store)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem?.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Odock")

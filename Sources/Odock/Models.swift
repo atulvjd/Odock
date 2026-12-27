@@ -180,10 +180,14 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     var displayOverrides: [String: DockDisplayOverrides] = [:]
     var automaticallyHides = true
     var animatesAppLaunch = true
+    var reserveEdge: Edge?
+    var macDock: MacDockLink?
+    var fitSingleStrip: Bool?
+    var showOpenApps: Bool?
     var recentAppCount = 0
     var automaticSource: AutomaticSource? = nil
     var automaticPaused: Bool? = nil
-    var activeSource: AutomaticSource? { enabled && automaticPaused != true ? automaticSource : nil }
+    var activeSource: AutomaticSource? { enabled && !isMirror && automaticPaused != true ? automaticSource : nil }
     var surfacePadding: Double? = nil
     var hoverHighlightStrength: Double? = nil
     var controlTileOpacity: Double? = nil
@@ -211,6 +215,7 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
 
 extension DockConfiguration {
     private enum CodingKeys: String, CodingKey {
+        case macDock, fitSingleStrip, showOpenApps, reserveEdge
         case automaticallyHides, animatesAppLaunch, recentAppCount, automaticSource, automaticPaused
         case groupSpacing, magnificationNeighbors, displayOverrides
         case id, name, edge, enabled, iconSize, offset, screenIndex, hotkeyNumber, items
@@ -221,6 +226,10 @@ extension DockConfiguration {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        reserveEdge = try values.decodeIfPresent(Edge.self, forKey: .reserveEdge)
+        macDock = try values.decodeIfPresent(MacDockLink.self, forKey: .macDock)
+        fitSingleStrip = try values.decodeIfPresent(Bool.self, forKey: .fitSingleStrip)
+        showOpenApps = try values.decodeIfPresent(Bool.self, forKey: .showOpenApps)
         automaticPaused = try values.decodeIfPresent(Bool.self, forKey: .automaticPaused)
         automaticSource = try values.decodeIfPresent(AutomaticSource.self, forKey: .automaticSource)
         id = try values.decode(UUID.self, forKey: .id)
@@ -396,16 +405,50 @@ final class DockStore: ObservableObject {
         docks = updated
         restoringHistory = false
     }
+    @Published var macDockStatus = ""
+    private var checkingMacDock = false
+
+    func refreshMacDock() {
+        guard !checkingMacDock, docks.contains(where: { $0.enabled && $0.isMirror }),
+              !arranging, draggingItemID == nil else { return }
+        checkingMacDock = true
+        let profile = activeProfileID
+        Task {
+            let result = await MacDockSnapshot.load()
+            checkingMacDock = false
+            guard activeProfileID == profile else { refreshMacDock(); return }
+            guard !arranging, draggingItemID == nil else { return }
+            guard let snapshot = result else {
+                macDockStatus = "Mac Dock unavailable. Keeping the last working layout."
+                return
+            }
+            updateMirrors(from: snapshot)
+            let message = "Checked " + Date().formatted(date: .omitted, time: .shortened)
+            if macDockStatus != message { macDockStatus = message }
+        }
+    }
+
+    func updateMirrors(from snapshot: MacDockSnapshot) {
+        let refreshed = docks.map { dock -> DockConfiguration in
+            guard dock.enabled, let link = dock.macDock else { return dock }
+            return snapshot.configuration(link, updating: dock)
+        }
+        guard refreshed != docks else { return }
+        restoringHistory = true
+        docks = refreshed
+        restoringHistory = false
+    }
+
     func clearHistory() { undoStack = []; redoStack = [] }
     func undoLayout() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(docks); restoringHistory = true; docks = previous; restoringHistory = false
-        selectedID = docks.first?.id
+        if !docks.contains(where: { $0.id == selectedID }) { selectedID = docks.first?.id }
     }
     func redoLayout() {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(docks); restoringHistory = true; docks = next; restoringHistory = false
-        selectedID = docks.first?.id
+        if !docks.contains(where: { $0.id == selectedID }) { selectedID = docks.first?.id }
     }
     var editInStudio: ((UUID, DockItem) -> Void)?
     @Published var requestedItem: DockItem?
@@ -577,6 +620,6 @@ struct ItemIcon: View {
         }
     }
     private var iconColor: Color {
-        switch item.customColor { case "blue": return .blue; case "green": return .green; case "orange": return .orange; case "pink": return .pink; default: return .purple }
+        switch item.customColor { case "silver": return .gray; case "blue": return .blue; case "green": return .green; case "orange": return .orange; case "pink": return .pink; default: return .purple }
     }
 }
