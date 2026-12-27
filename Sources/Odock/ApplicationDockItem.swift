@@ -13,6 +13,16 @@ final class RunningApplications: ObservableObject {
             })
         }
     }
+    var dockItems: [DockItem] {
+        applications.compactMap { app in
+            guard app.activationPolicy == .regular, !app.isTerminated,
+                  app.bundleIdentifier != Bundle.main.bundleIdentifier,
+                  let file = app.bundleURL?.resolvingSymlinksInPath() else { return nil }
+            return DockItem(name: app.localizedName ?? file.deletingPathExtension().lastPathComponent,
+                            kind: .application, target: file.path)
+        }
+    }
+
     func application(for path: String) -> NSRunningApplication? {
         let target = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         let bundleID = Bundle(url: target)?.bundleIdentifier
@@ -43,7 +53,7 @@ struct ApplicationDockItem: View {
     @ViewState private var failure: String?
     private var application: NSRunningApplication? { running.application(for: item.target) }
     var body: some View {
-        Button(action: activate) {
+        Button { activate(modifiers: NSEvent.modifierFlags) } label: {
             DockIconFace(item: item, dock: dock, hovered: hovered, scale: scale)
                 .keyframeAnimator(initialValue: 0.0, trigger: launchCount) { icon, lift in
                     icon.offset(x: dock.edge == .left ? lift : dock.edge == .right ? -lift : 0,
@@ -53,14 +63,16 @@ struct ApplicationDockItem: View {
                     CubicKeyframe(0, duration: 0.22)
                 }
         }.buttonStyle(DockPressStyle())
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: dock.edge == .left ? .leading : dock.edge == .right ? .trailing : dock.edge == .top ? .top : .bottom) {
             if application != nil && dock.showRunningIndicators {
                 Capsule()
                     .fill(dock.indicatorUsesAccent == true ? DockAppearance.accent(dock.accentName) : Color.primary.opacity(0.65))
                     .frame(width: dock.indicatorStyle == "dot" ? 4 : dock.indicatorStyle == "line" ? 14 : 6,
                            height: dock.indicatorStyle == "dot" ? 4 : 3)
                     .scaleEffect(dock.indicatorScale ?? 1)
-                    .offset(y: 3).allowsHitTesting(false)
+                    .rotationEffect(.degrees(dock.edge.vertical ? 90 : 0))
+                    .offset(x: dock.edge == .left ? -3 : dock.edge == .right ? 3 : 0,
+                            y: dock.edge == .top ? -3 : dock.edge == .bottom ? 3 : 0).allowsHitTesting(false)
             }
         }
         .help(item.name)
@@ -115,8 +127,20 @@ struct ApplicationDockItem: View {
         }
         .onDisappear { presentation.setDetail(false, for: item.id) }
     }
-    private func activate() {
-        if let application { application.activate(options: [.activateAllWindows]) }
+    private func activate(modifiers: NSEvent.ModifierFlags = []) {
+        if modifiers.contains(.command) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.target)])
+            return
+        }
+        if modifiers.contains(.option), let application, !application.isHidden {
+            application.hide()
+            return
+        }
+        if let application {
+            if application.isHidden { application.unhide() }
+            application.activate(options: [.activateAllWindows])
+            if application.bundleIdentifier == "com.apple.finder" { store.run(item) }
+        }
         else {
             if dock.animatesAppLaunch && !reduceMotion { launchCount += 1 }
             store.run(item)
