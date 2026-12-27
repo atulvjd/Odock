@@ -27,6 +27,7 @@ struct DockStrip: View {
     @ObservedObject var presentation: DockPresentationState
     @ViewState private var detail: DockItem?
     @ViewState private var hovered: UUID? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var dropBefore: UUID?
     @ViewState private var dropAtEnd = false
 
@@ -38,34 +39,39 @@ struct DockStrip: View {
         .padding(grid.surfacePadding)
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
-            store.insertDropped(urls, into: dock.id)
             dropBefore = nil
             dropAtEnd = false
+            guard !dock.isMirror else { return false }
+            store.insertDropped(urls, into: dock.id)
             return !urls.isEmpty
         } isTargeted: { dropAtEnd = $0 }
         .overlay(alignment: .bottom) {
-            if dropAtEnd && dropBefore == nil {
+            if !dock.isMirror && dropAtEnd && dropBefore == nil {
                 Text(dock.items.isEmpty ? "Drop here" : "Drop at end").font(.caption2.bold())
                     .padding(5).foregroundStyle(.black).background(DockTheme.accent, in: Capsule()).allowsHitTesting(false)
             }
         }
         .contextMenu {
             Button("Edit in Studio…", action: settings)
-            Button("Add apps, files or folders…") {
-                let panel = NSOpenPanel()
-                panel.canChooseFiles = true
-                panel.canChooseDirectories = true
-                panel.allowsMultipleSelection = true
-                NSApp.activate(ignoringOtherApps: true)
-                if panel.runModal() == .OK { store.insertDropped(panel.urls, into: dock.id) }
-            }
-            if dock.activeSource != nil {
-                Button("Refresh now") { store.refreshAutomatic?() }
-            }
-            Divider()
-            Button(store.arranging && store.selectedID == dock.id ? "Finish arranging" : "Arrange dock") {
-                if store.arranging && store.selectedID == dock.id { store.arranging = false }
-                else { store.selectedID = dock.id; store.arranging = true }
+            if dock.isMirror {
+                Button("Refresh Mac Dock") { store.refreshMacDock() }
+            } else {
+                Button("Add apps, files or folders…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = true
+                    panel.canChooseDirectories = true
+                    panel.allowsMultipleSelection = true
+                    NSApp.activate(ignoringOtherApps: true)
+                    if panel.runModal() == .OK { store.insertDropped(panel.urls, into: dock.id) }
+                }
+                if dock.activeSource != nil {
+                    Button("Refresh now") { store.refreshAutomatic?() }
+                }
+                Divider()
+                Button(store.arranging && store.selectedID == dock.id ? "Finish arranging" : "Arrange dock") {
+                    if store.arranging && store.selectedID == dock.id { store.arranging = false }
+                    else { store.selectedID = dock.id; store.arranging = true }
+                }
             }
         }
         .onChange(of: detail?.id) { old, new in
@@ -82,10 +88,13 @@ struct DockStrip: View {
     }
 
     @ViewBuilder private var contents: some View {
+        let positions = grid.stripPositions(hovered: reduceMotion || store.arranging ? nil : hovered,
+                                            amount: dock.magnification, neighbors: dock.magnificationNeighbors)
         ForEach(dock.items) { item in
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             let box = grid.frame(for: placement)
-            let scale = store.arranging ? 1 : grid.magnification(for: placement, hovered: hovered,
+            let shift = positions[item.id]?.offset ?? .zero
+            let scale = store.arranging || reduceMotion ? 1 : positions[item.id]?.scale ?? grid.magnification(for: placement, hovered: hovered,
                 amount: dock.magnification, neighbors: dock.magnificationNeighbors)
             Group {
             if item.kind == .spacer {
@@ -123,10 +132,12 @@ struct DockStrip: View {
                 .buttonStyle(DockPressStyle())
                 .contextMenu {
                     DockItemActions(store: store, dockID: dock.id, item: item)
-                    Divider()
-                    Button("Arrange dock") {
-                        store.selectedID = dock.id
-                        store.arranging = true
+                    if !dock.isMirror {
+                        Divider()
+                        Button("Arrange dock") {
+                            store.selectedID = dock.id
+                            store.arranging = true
+                        }
                     }
                 }
                 .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
@@ -166,18 +177,19 @@ struct DockStrip: View {
                 }
             }
             .dropDestination(for: URL.self) { urls, _ in
-                store.insertDropped(urls, into: dock.id, before: item.id)
                 dropBefore = nil
+                if dock.isMirror { return store.openDocuments(urls, using: item) }
+                store.insertDropped(urls, into: dock.id, before: item.id)
                 return !urls.isEmpty
             } isTargeted: { targeted in
-                if targeted { dropBefore = item.id }
+                if targeted && (!dock.isMirror || item.kind == .application) { dropBefore = item.id }
                 else if dropBefore == item.id { dropBefore = nil }
             }
             .overlay(alignment: .topLeading) {
                 if dropBefore == item.id {
                     RoundedRectangle(cornerRadius: 10).stroke(DockTheme.accent, lineWidth: 2)
                         .overlay(alignment: .top) {
-                            Text("Insert before").font(.system(size: 9, weight: .bold)).padding(4).foregroundStyle(.black).background(DockTheme.accent, in: Capsule())
+                            Text(dock.isMirror ? "Open" : "Insert before").font(.system(size: 9, weight: .bold)).padding(4).foregroundStyle(.black).background(DockTheme.accent, in: Capsule())
                         }.allowsHitTesting(false)
                 }
             }
@@ -188,6 +200,8 @@ struct DockStrip: View {
                     }
                 }
             }
+            .offset(shift)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: shift)
             .offset(x: box.minX, y: box.minY)
             .zIndex(hovered == item.id ? 2 : scale > 1 ? 1 : 0)
             }
@@ -202,7 +216,9 @@ struct DockStrip: View {
             if !item.isPlainDivider { store.toggleCategory(item.id, dockID: dock.id) }
         case .widget, .smartFolder: detail = detail?.id == item.id ? nil : item
         default:
-            if item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)) {
+            if item.kind == .file && (item.target == FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").path || (!fromKeyboard && NSEvent.modifierFlags.contains(.command))) {
+                store.run(item)
+            } else if item.kind == .file && FolderBrowser.browsable(URL(fileURLWithPath: item.target)) {
                 detail = detail?.id == item.id ? nil : item
             } else if fromKeyboard {
                 presentation.releaseKeyboard?()
@@ -446,6 +462,7 @@ final class DockWindowManager {
     private var eventHandler: EventHandlerRef?
     private var renderedArrangementMode = false
     private var recentApps: [DockItem] = []
+    private var runningObserver: AnyCancellable?
     private var appObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
 
@@ -466,6 +483,14 @@ final class DockWindowManager {
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reload() }
         }
+        runningObserver = RunningApplications.shared.$applications
+            .map { apps in Set(apps.filter { $0.activationPolicy == .regular && !$0.isTerminated }.map(\.processIdentifier)) }
+            .removeDuplicates().dropFirst()
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.store.arranging, self.store.docks.contains(where: { $0.enabled && $0.showOpenApps == true }) else { return }
+                self.reload()
+            }
         if let app = NSWorkspace.shared.frontmostApplication { recordRecent(app) }
         appObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -485,7 +510,7 @@ final class DockWindowManager {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let arrangingChanged = self.renderedArrangementMode != self.store.arranging &&
-                    self.store.docks.contains { $0.enabled && $0.recentAppCount > 0 }
+                    self.store.docks.contains { $0.enabled && ($0.recentAppCount > 0 || $0.showOpenApps == true) }
                 guard arrangingChanged || self.hiddenItems() != self.contextHiddenItems else { return }
                 self.reload()
             }
@@ -532,18 +557,22 @@ final class DockWindowManager {
             else { store.error = "A profile, presentation, or search hotkey is already in use." }
         }
         contextHiddenItems = hiddenItems()
+        let running = store.docks.contains { $0.enabled && $0.showOpenApps == true } && !store.arranging
+            ? RunningApplications.shared.dockItems : []
         let active = store.docks.filter(\.enabled).compactMap { dock -> DockConfiguration? in
             var displayed = dock
             let hidden = contextHiddenItems[dock.id] ?? []
             displayed.items.removeAll { hidden.contains($0.id) }
+            displayed = displayed.includingOpenApps(running)
             if !store.arranging && dock.recentAppCount > 0 {
-                let pinned = Set(dock.items.filter { $0.kind == .application }.map {
+                let pinned = Set(displayed.items.filter { $0.kind == .application }.map {
                     URL(fileURLWithPath: $0.target).resolvingSymlinksInPath().path
                 })
                 displayed.items.append(contentsOf: recentApps.filter { !pinned.contains($0.target) }.prefix(dock.recentAppCount))
             }
             return displayed.items.isEmpty && !hidden.isEmpty ? nil : displayed
         }
+        hasMirror = active.contains(where: \.isMirror)
         let displayIdentifiers = screens.map(DockDisplays.identifier)
         for configuredDock in active {
             if configuredDock.hotkeyNumber > 0 && configuredDock.hotkeyNumber <= 9 {
@@ -560,7 +589,7 @@ final class DockWindowManager {
                 let dock = configuredDock.onDisplay(displayIdentifiers[screenIndex])
                 let siblings = active.filter { $0.edge == dock.edge && DockDisplays.indices(selection: $0.screenIndex, count: screens.count).contains(screenIndex) }
                     .map { $0.onDisplay(displayIdentifiers[screenIndex]) }
-                let rect = screen.visibleFrame
+                let rect = dock.usableFrame(screen: screen.frame, visible: screen.visibleFrame)
                 let vertical = dock.edge.vertical
                 let available = vertical ? rect.height : rect.width
                 let crossLimit = max(1, (vertical ? rect.width : rect.height) - 4)
@@ -719,8 +748,26 @@ final class DockWindowManager {
         previousFrontApp = nil
     }
 
+    private var previousDragCount: Int?
+    private var draggingFiles = false
+    private var hasMirror = false
+
     private func updateVisibility() {
-        if store.draggingItemID != nil && NSEvent.pressedMouseButtons == 0 { store.draggingItemID = nil }
+        let pressed = NSEvent.pressedMouseButtons != 0
+        if store.draggingItemID != nil && !pressed { store.draggingItemID = nil }
+        // Check the drag pasteboard only during a drag. A stale file URL from an
+        // earlier drag must not trigger the dock when a scrollbar is pulled.
+        if hasMirror && pressed {
+            let drag = NSPasteboard(name: .drag)
+            let count = drag.changeCount
+            if let previousDragCount, count != previousDragCount {
+                draggingFiles = drag.availableType(from: [.fileURL]) != nil
+            }
+            previousDragCount = count
+        } else {
+            previousDragCount = nil
+            draggingFiles = false
+        }
         let mouse = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
         if store.hideFullscreen && now >= nextFullscreenCheck {
@@ -746,7 +793,7 @@ final class DockWindowManager {
             var timing = hoverTiming[instance] ?? DockHoverTiming()
             let hovered = !dock.automaticallyHides || store.draggingItemID != nil || (store.arranging && store.selectedID == dock.id) || DockVisibility.shouldShow(mouse: mouse, frame: frame, screenFrame: screenFrame,
                 edge: dock.edge, revealed: timing.visible, suspended: false,
-                mouseButtonDown: NSEvent.pressedMouseButtons != 0)
+                mouseButtonDown: pressed && !(dock.isMirror && draggingFiles))
             let screen = NSScreen.screens.indices.contains(instance.screenIndex) ? NSScreen.screens[instance.screenIndex] : nil
             let displayID = screen.flatMap(DockDisplays.displayID)
             let suppressed = store.presentationMode || (displayID.map { fullscreen.contains($0) } ?? false)
