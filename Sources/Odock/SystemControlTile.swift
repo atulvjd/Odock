@@ -61,7 +61,7 @@ struct SystemControlTile: View {
         let tileOpacity = dock.controlTileOpacity ?? 0.045
         Button { showing.toggle() } label: {
             Image(systemName: kind.symbol).font(.system(size: size * 0.39))
-                .modifier(DockHoverScale(scale: scale, edge: dock.edge))
+                .modifier(DockHoverScale(scale: scale, edge: dock.edge, size: dock.iconSize, inset: dock.surfacePadding ?? 10))
                 .frame(width: size + 4, height: size + 4)
                 .background(.primary.opacity(tileStyle == "bare" ? 0 : hovered || showing ? 0.12 : tileStyle == "outline" ? 0 : tileOpacity), in: RoundedRectangle(cornerRadius: min(14, size / 4)))
                 .overlay(RoundedRectangle(cornerRadius: min(14, size / 4)).strokeBorder(.primary.opacity(tileStyle == "bare" ? 0 : tileStyle == "outline" ? 0.25 : 0.06)))

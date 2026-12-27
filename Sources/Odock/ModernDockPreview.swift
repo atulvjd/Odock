@@ -161,15 +161,20 @@ struct ModernDockPreview: View {
 
     private func tiles(_ page: DockPages.Page) -> some View {
         let grid = page.grid
+        let positions = grid.stripPositions(hovered: reduceMotion ? nil : hovered,
+                                            amount: dock.magnification, neighbors: dock.magnificationNeighbors)
         return ZStack(alignment: .topLeading) {
             ForEach(page.dock.items) { item in
                 if let placement = grid.placements.first(where: { $0.id == item.id }) {
                     let box = grid.frame(for: placement)
-                    let scale = grid.magnification(for: placement, hovered: hovered,
+                    let shift = positions[item.id]?.offset ?? .zero
+                    let scale = positions[item.id]?.scale ?? grid.magnification(for: placement, hovered: hovered,
                                                    amount: dock.magnification, neighbors: dock.magnificationNeighbors)
-                    preview(item, scale: scale)
+                    preview(item, scale: scale, dock: page.dock)
                         .frame(width: box.width, height: box.height)
                         .contentShape(Rectangle())
+                        .offset(shift)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: shift)
                         .offset(x: box.minX, y: box.minY)
                         .zIndex(hovered == item.id ? 2 : scale > 1 ? 1 : 0)
                 }
@@ -181,7 +186,7 @@ struct ModernDockPreview: View {
         .padding(grid.surfacePadding)
     }
 
-    @ViewBuilder private func preview(_ item: DockItem, scale: CGFloat) -> some View {
+    @ViewBuilder private func preview(_ item: DockItem, scale: CGFloat, dock: DockConfiguration) -> some View {
         if item.kind == .spacer { Color.clear }
         else if item.isPlainDivider {
             DockDivider(verticalDock: dock.edge.vertical, thickness: dividerThickness(item))

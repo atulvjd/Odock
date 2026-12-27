@@ -20,6 +20,7 @@ struct DockGrid {
     let rows: Int
     let visibleRows: Int
     private let compactWidth: Bool
+    private let stripAxisVertical: Bool?
     let surfacePadding: CGFloat
     let gap: CGFloat
     let unit: CGFloat
@@ -45,7 +46,12 @@ struct DockGrid {
     }
 
     func icon(at point: CGPoint) -> UUID? {
-        placements.first { itemLookup[$0.id]?.isDockIcon == true && frame(for: $0).contains(point) }?.id
+        let padding = min(4, gap / 2)
+        return placements.first {
+            itemLookup[$0.id]?.isDockIcon == true && frame(for: $0).insetBy(
+                dx: stripAxisVertical == false ? -padding : 0, dy: stripAxisVertical == true ? -padding : 0
+            ).contains(point)
+        }?.id
     }
 
     func magnification(for placement: Placement, hovered: UUID?, amount: Double, neighbors: Int) -> CGFloat {
@@ -54,6 +60,55 @@ struct DockGrid {
         let distance = hypot(Double(placement.column - source.column), Double(placement.row - source.row))
         guard distance <= Double(neighbors) else { return 1 }
         return 1 + (amount - 1) * (1 - distance / Double(neighbors + 1))
+    }
+
+    struct HoverPosition {
+        let offset: CGSize
+        let scale: CGFloat
+    }
+
+    // Move each neighbor just enough to clear the magnified icon. The hovered
+    // center stays fixed. Use spare gaps to absorb displacement further away.
+    func stripPositions(hovered: UUID?, amount: Double, neighbors: Int) -> [UUID: HoverPosition] {
+        guard let vertical = stripAxisVertical, let hovered, amount > 1,
+              let center = placements.firstIndex(where: { $0.id == hovered }),
+              itemLookup[hovered]?.isDockIcon == true else { return [:] }
+        let size = unit - gap - 4
+        let source = placements[center]
+        let growth = placements.map { p -> CGFloat in
+            let distance = abs((vertical ? p.row : p.column) - (vertical ? source.row : source.column))
+            guard p.group == source.group, distance <= neighbors, itemLookup[p.id]?.isDockIcon == true else { return 0 }
+            return (amount - 1) * size * (1 - CGFloat(distance) / CGFloat(neighbors + 1))
+        }
+        var result: [UUID: HoverPosition] = [:]
+        func place(_ strength: CGFloat) -> Bool {
+            for direction in [-1, 1] {
+                var previous = center
+                var shift: CGFloat = 0
+                while placements.indices.contains(previous + direction) {
+                    let index = previous + direction
+                    shift = max(0, shift + (growth[previous] + growth[index]) * strength / 2 - gap - 2)
+                    if shift > surfacePadding + 4 { return false }
+                    let delta = CGFloat(direction) * shift
+                    result[placements[index].id] = HoverPosition(
+                        offset: CGSize(width: vertical ? 0 : delta, height: vertical ? delta : 0),
+                        scale: 1 + growth[index] * strength / size)
+                    previous = index
+                }
+                if shift + growth[previous] * strength / 2 > surfacePadding + 7 { return false }
+            }
+            result[hovered] = HoverPosition(offset: .zero, scale: 1 + growth[center] * strength / size)
+            return true
+        }
+        if !place(1) {
+            var lower: CGFloat = 0, upper: CGFloat = 1
+            for _ in 0..<6 {
+                let middle = (lower + upper) / 2
+                if place(middle) { lower = middle } else { upper = middle }
+            }
+            _ = place(lower)
+        }
+        return result
     }
 
     func focus(from id: UUID, toward direction: DockNavigationDirection) -> UUID? {
@@ -72,6 +127,7 @@ struct DockGrid {
 
     init(_ dock: DockConfiguration, compactWidth: Bool = false, maximumSeparatorSpan: Int? = nil, separatorLimit: CGFloat? = nil) {
         self.compactWidth = compactWidth
+        stripAxisVertical = dock.fitSingleStrip == true ? dock.edge.vertical : nil
         surfacePadding = dock.surfacePadding ?? 10
         gap = dock.itemGap
         unit = dock.iconSize + 4 + dock.itemGap
@@ -84,7 +140,13 @@ struct DockGrid {
             return !collapsed
         }
         let autoColumns = dock.edge.vertical ? (visibleItems.contains { $0.kind == .widget } ? 2 : 1) : min(12, max(1, visibleItems.reduce(0) { $0 + ($1.columnSpan ?? ($1.kind == .widget ? 2 : 1)) }))
-        columns = max(1, dock.gridColumns == 0 ? autoColumns : dock.gridColumns)
+        if dock.fitSingleStrip == true {
+            columns = dock.edge.vertical ? 1 : max(1, visibleItems.reduce(0) {
+                $0 + min(12, max(1, $1.columnSpan ?? ($1.kind == .widget ? 2 : 1)))
+            })
+        } else {
+            columns = max(1, dock.gridColumns == 0 ? autoColumns : dock.gridColumns)
+        }
         let columnCount = columns
         var occupied: Set<Int> = []
         var result: [Placement] = []
@@ -94,8 +156,9 @@ struct DockGrid {
         for item in visibleItems {
             let width = item.kind == .separator && dock.edge.vertical ? min(columns, maximumSeparatorSpan ?? columns) : min(columns, max(1, item.columnSpan ?? (item.kind == .widget ? 2 : 1)))
             let height = min(4, max(1, item.rowSpan ?? 1))
-            var index = categoryStart
-            if item.kind == .separator && !result.isEmpty {
+            var index = dock.fitSingleStrip == true && !dock.edge.vertical
+                ? (result.last.map { $0.column + $0.columns } ?? 0) : categoryStart
+            if item.kind == .separator && !result.isEmpty && dock.fitSingleStrip != true {
                 index = dock.edge.vertical ? lastRow * columns : (occupied.max() ?? -1) + 1
             }
             while true {
@@ -181,11 +244,29 @@ struct DockPages {
 
     init(dock: DockConfiguration, limit: CGSize) {
         var layout = dock
-        let full = DockGrid(dock, compactWidth: true)
+        if dock.fitSingleStrip == true {
+            // Fit independently for each display and each shared-edge slot. Never change the saved size.
+            let first = DockGrid(dock, compactWidth: true)
+            let length = dock.edge.vertical ? first.panelSize.height : first.panelSize.width
+            let budget = dock.edge.vertical ? limit.height : limit.width
+            if length > budget {
+                var low = min(24, dock.iconSize), high = dock.iconSize
+                while high - low >= 1 {
+                    let middle = ceil((low + high) / 2)
+                    layout.iconSize = middle
+                    let trial = DockGrid(layout, compactWidth: true)
+                    if (dock.edge.vertical ? trial.panelSize.height : trial.panelSize.width) <= budget {
+                        low = middle
+                    } else { high = middle - 1 }
+                }
+                layout.iconSize = low
+            }
+        }
+        let full = DockGrid(layout, compactWidth: true)
         let visible = Set(full.placements.map(\.id))
         let items = dock.items.filter { visible.contains($0.id) }
         layout.gridColumns = full.columns
-        let rowLimit = dock.pageRows.flatMap { $0 > 0 ? $0 : nil } ?? Int.max
+        let rowLimit = dock.fitSingleStrip == true ? Int.max : dock.pageRows.flatMap { $0 > 0 ? $0 : nil } ?? Int.max
 
         let availableHeight = max(1, limit.height - Self.navigationHeight)
         let inset = 2 * full.surfacePadding + 12 - full.gap

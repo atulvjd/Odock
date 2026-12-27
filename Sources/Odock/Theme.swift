@@ -115,7 +115,7 @@ struct DockIconFace: View {
 
     var body: some View {
         ItemIcon(item: item, size: dock.iconSize)
-            .modifier(DockHoverScale(scale: scale, edge: dock.edge))
+            .modifier(DockHoverScale(scale: scale, edge: dock.edge, size: dock.iconSize, inset: dock.surfacePadding ?? 10))
             .frame(width: dock.iconSize + 4, height: dock.iconSize + 4)
             .background {
                 let shape = RoundedRectangle(cornerRadius: min(14, dock.iconSize / 4))
@@ -136,18 +136,22 @@ struct DockHoverScale: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let scale: CGFloat
     let edge: Edge
+    let size: CGFloat
+    let inset: CGFloat
 
     private var anchor: UnitPoint {
+        // Grow toward the desktop until the panel margin runs out, then use both sides.
+        let share = min(1, max(0.5, (inset + 8) / max(1, size * (scale - 1))))
         switch edge {
-        case .left: return .leading
-        case .right: return .trailing
-        case .top: return .top
-        case .bottom: return .bottom
+        case .left: return UnitPoint(x: 1 - share, y: 0.5)
+        case .right: return UnitPoint(x: share, y: 0.5)
+        case .top: return UnitPoint(x: 0.5, y: 1 - share)
+        case .bottom: return UnitPoint(x: 0.5, y: share)
         }
     }
 
     func body(content: Content) -> some View {
-        content.scaleEffect(reduceMotion ? 1 : scale, anchor: anchor)
+        content.scaleEffect(reduceMotion ? 1 : min(scale, 1 + 2 * (inset + 8) / max(size, 1)), anchor: anchor)
             .shadow(color: .black.opacity(scale > 1 && !reduceMotion ? 0.24 : 0), radius: 4, y: 2)
             .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: scale)
     }
