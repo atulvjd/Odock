@@ -11,6 +11,7 @@ struct SettingsView: View {
     @ViewState private var library = false
     @ViewState private var showingUpdates = false
     @ViewState private var section = "Items"
+    @ViewState private var showingMacDock = false
     @ViewState private var showingGeneral = false
     @AppStorage("StudioGridMode") private var gridMode = true
     @ViewState private var itemQuery = ""
@@ -25,7 +26,12 @@ struct SettingsView: View {
             sidebar
             Rectangle().fill(DockTheme.border).frame(width: 1)
             if let index = selectedIndex {
-                dockDetail(index)
+                if store.docks[index].isMirror {
+                    MacDockStudio(store: store, existing: store.docks[index]) { section = "Items" }
+                        .id(store.docks[index].id)
+                } else {
+                    dockDetail(index)
+                }
             } else {
                 ContentUnavailableView {
                     Label("Create your first dock", systemImage: "rectangle.3.group")
@@ -49,25 +55,39 @@ struct SettingsView: View {
             DispatchQueue.main.async { store.requestedItem = nil }
         }
         .onDisappear { store.arranging = false }
-        .onChange(of: store.activeProfileID) { _, _ in drafts.removeAll() }
+        .onChange(of: store.activeProfileID) { _, _ in
+            drafts.removeAll()
+            showingMacDock = false
+            gallery = false
+            library = false
+            editingItem = nil
+        }
+        .onChange(of: store.selectedID) { _, _ in
+            itemQuery = ""
+            if let i = selectedIndex, store.docks[i].isMirror { store.arranging = false }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = NSScreen.screens
         }
         .tint(DockTheme.accent)
         .preferredColorScheme(.dark)
         .frame(minWidth: 900, minHeight: 680)
+        .sheet(isPresented: $showingMacDock) {
+            MacDockStudio(store: store) { showingMacDock = false; section = "Items" }
+                .frame(width: 660, height: min(630, (NSScreen.main?.visibleFrame.height ?? 800) - 75))
+        }
         .sheet(isPresented: $library) {
             if let id = store.selectedID { DockLibraryView(store: store, dockID: id) }
         }
         .sheet(isPresented: $gallery) {
             WidgetGallery { item in
-                guard let index = selectedIndex else { return }
+                guard let index = selectedIndex, !store.docks[index].isMirror else { return }
                 store.docks[index].items.append(item)
             }
         }
         .sheet(item: $editingItem) { item in
             ItemEditor(item: item) { updated in
-                guard let index = selectedIndex else { return }
+                guard let index = selectedIndex, !store.docks[index].isMirror else { return }
                 if let existing = store.docks[index].items.firstIndex(where: { $0.id == updated.id }) {
                     store.docks[index].items[existing] = updated
                 } else { store.docks[index].items.append(updated) }
@@ -143,6 +163,7 @@ struct SettingsView: View {
                 Spacer()
                 Menu {
                     Button("New empty dock") { store.addDock() }
+                    Button("Match my Mac Dock…") { showingMacDock = true }
                     Divider()
                     ForEach(["Coding", "Study", "Media", "Everyday"], id: \.self) { name in
                         Button(name) { store.addPreset(name) }
@@ -158,7 +179,7 @@ struct SettingsView: View {
                     ForEach(store.docks) { dock in
                         Button { store.selectedID = dock.id } label: {
                             HStack(spacing: 9) {
-                                Image(systemName: dock.edge.symbol)
+                                Image(systemName: dock.isMirror ? "link" : dock.edge.symbol)
                                     .font(.system(size: 15))
                                     .foregroundStyle(dock.id == store.selectedID ? DockTheme.accent : Color.secondary)
                                     .frame(width: 24)
@@ -187,6 +208,7 @@ struct SettingsView: View {
                             Button("Duplicate dock") {
                                 var copy = dock
                                 copy.id = UUID()
+                                copy.macDock = nil
                                 copy.name += " copy"
                                 copy.hotkeyNumber = 0
                                 copy.enabled = false
@@ -202,6 +224,10 @@ struct SettingsView: View {
             .scrollIndicators(.hidden)
 
             Divider().padding(.vertical, 13)
+            Button { showingMacDock = true } label: {
+                Label("Match my Mac Dock", systemImage: "dock.rectangle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.borderless).padding(.bottom, 14)
             Button { showingGeneral = true } label: {
                 Label("App settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.borderless).padding(.bottom, 12)
@@ -506,6 +532,12 @@ struct SettingsView: View {
             })) {
                 ForEach(Edge.allCases) { edge in Label(edge.title, systemImage: edge.symbol).tag(edge) }
             }.pickerStyle(.segmented)
+            if dock.edge != .top {
+                Toggle("Leave room for Apple’s Dock", isOn: Binding(
+                    get: { config.wrappedValue.reserveEdge == config.wrappedValue.edge },
+                    set: { config.wrappedValue.reserveEdge = $0 ? config.wrappedValue.edge : nil }
+                ))
+            }
             Toggle("Auto-arrange docks on this edge", isOn: config.autoArrange)
             if dock.autoArrange {
                 HStack {
@@ -516,6 +548,13 @@ struct SettingsView: View {
                 Text("Uses this gap between docks and centers the group. Manual offsets are ignored.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Toggle("Fit icons in a single strip", isOn: Binding(
+                get: { config.wrappedValue.fitSingleStrip == true },
+                set: { config.wrappedValue.fitSingleStrip = $0 }
+            ))
+            if dock.fitSingleStrip == true {
+                Text("Shrinks icons to fit the edge before paging. Switch off for custom columns.").font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
                 Picker("Columns", selection: config.gridColumns) {
                     Text("Auto").tag(0)
@@ -525,7 +564,7 @@ struct SettingsView: View {
                     Text("Auto").tag(0)
                     ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
                 }
-            }
+            }.disabled(dock.fitSingleStrip == true)
             HStack {
                 Text("Item gap").font(.caption)
                 StudioSlider(value: config.itemGap, in: 0...32, step: 2).accessibilityLabel("Item gap")
@@ -702,7 +741,7 @@ struct SettingsView: View {
                 }.padding(.top, 10)
             }
             Toggle("Show running-app indicators", isOn: config.showRunningIndicators)
-            Text("Right-click a running app to switch windows, hide it, or quit.")
+            Text("⌘-click to reveal in Finder. ⌥-click to hide an open app. Right-click to switch windows.")
                 .font(.caption).foregroundStyle(.secondary)
         }.modifier(StudioCard())
     }
@@ -712,6 +751,10 @@ struct SettingsView: View {
             sectionTitle("Reveal and animation", subtitle: "Set when the dock appears and how it moves.")
             Toggle("Automatically hide and show this dock", isOn: config.automaticallyHides)
             Toggle("Animate opening apps", isOn: config.animatesAppLaunch)
+            Toggle("Include other open apps", isOn: Binding(
+                get: { config.wrappedValue.showOpenApps == true },
+                set: { config.wrappedValue.showOpenApps = $0 }
+            ))
             Picker("Recent apps", selection: config.recentAppCount) {
                 Text("Off").tag(0)
                 ForEach(1...6, id: \.self) { count in Text("\(count)").tag(count) }
