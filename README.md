@@ -6,6 +6,19 @@ Add **Live widget** items for a Focus Timer (start, pause, reset; right-click th
 
 Add a **Separator** item and name it for a category such as Work or Media. Drag it into position in the item list. Vertical docks show a full-width labeled line, and following items stay below that category divider. Click the label to collapse or expand everything up to the next separator. Collapsed state is saved; items remain accessible in settings for editing and reordering.
 
+## Match your Mac Dock
+
+Open **Match my Mac Dock** in the Odock Studio sidebar. Preview the items before adding a separate dock to the current profile.
+
+- **Live mirror** checks the saved macOS Dock preferences at launch, on wake and about every 15 seconds while enabled. It follows the pinned order, Finder, supported files, folders and web links, recent apps, screen edge, auto-hide, launch animation, magnification and running indicators. Use **Hide apps in Odock only** to leave an app out while keeping it pinned in macOS. Click **Apply changes** when editing an existing mirror.
+- **Editable copy** takes a one-time snapshot. Edit it just like any other Odock dock. On a live mirror, **Stop syncing & keep items** converts the current saved layout into an editable dock. **Remove mirror** removes only that mirror. Both actions support Undo.
+- **Position** can follow macOS or use a different edge. When both docks share an auto-hidden edge, **Leave room for Apple’s Dock** estimates the expanded space from your size and zoom settings. You can switch this off, or choose another edge to avoid triggering both docks. **All displays** puts the mirror on each connected display.
+- Drag a document onto an app in a live mirror to open it with that app. On any dock, right-click an app and choose **Open files with…**. Dropping files onto regular docks still adds shortcuts.
+- **Open apps** includes running apps temporarily. Turn this on for any regular dock in **Behavior**. Command-click an app to reveal it in Finder, Option-click to hide it, or right-click for window controls.
+- **Layout → Fit icons in a single strip** sizes each display independently. Neighboring icons move aside on hover, with zoom reduced near tight boundaries to avoid clipping. Icons shrink down to 24 points before paging. Your saved icon size stays intact.
+
+Odock reads local Dock preferences without changing or restarting Apple’s Dock. It saves the imported items in the current profile, including in exported backups. Web icons use the regular Odock favicon loader. Missing or unsupported entries may be skipped. If the preferences cannot be read, Odock keeps the last saved layout. The mirror uses Odock’s rendering and folder browser. Icon size (28–64 points before fitting), zoom (up to 1.5×) and timing are approximations. macOS-only features such as minimized window thumbnails, notification badges and system stack animations are not copied.
+
 ## Build and run
 
 ```sh
