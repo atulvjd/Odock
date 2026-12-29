@@ -97,3 +97,11 @@ The v1.27 dock attempted to scale the entire view into its panel after calculati
 Under **Appearance**, choose **Apply a finish** for Graphite, Frost, Paper, or Studio. Each finish changes only appearance options and can be customized or undone.
 
 Open **Search Docks** with Control–Option–Command–Space. Search matches item names, types, dock names, profiles, and destinations. Use the arrow keys and Return to open a result. Launching a shortcut in another profile leaves the active profile in place.
+
+### Workspace and window controls
+
+- In app settings, enable **Preview windows on hover** to see up to six on-screen windows after 600 ms. Screen Recording allows image previews. Accessibility allows window selection and tiling. Right-click a running app or a window row to arrange windows. Some apps enforce minimum sizes.
+- Add a **Project workspace** to open apps, files, folders and links together. The VS Code option also opens the selected folder in the editor. Capturing open apps saves their paths, not window contents or unsaved documents.
+- Use **Only in app** in the item editor for contextual tools. In app settings, assign an app to a profile to switch after activation. Unassigned apps leave the current profile in place.
+- Single-strip magnification follows the pointer. Optional wallpaper tint samples the primary display's local wallpaper image every minute when its URL changes. Unavailable images fall back to the configured style.
+- Open **Notes → Clipboard** to opt into capture, search, pin or reuse clips. PNG capture is separately opt-in. History holds up to 50 entries in memory, including up to 10 PNGs of 2 MB each. Clearing history or quitting removes pins too. Unmarked sensitive copies can be captured.
