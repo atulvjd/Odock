@@ -48,6 +48,7 @@ struct ApplicationDockItem: View {
     @ObservedObject private var running = RunningApplications.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var launchCount = 0
+    @AppStorage("OdockPreview") private var previews = false
     @ViewState private var windowsVisible = false
     @ViewState private var windows: [ApplicationWindow] = []
     @ViewState private var failure: String?
@@ -80,6 +81,7 @@ struct ApplicationDockItem: View {
             DockItemActions(store: store, dockID: dock.id, item: item)
             Divider()
             if let application {
+                WindowTiles(app: application) { message in store.error = message }
                 Button("Show windows…") { loadWindows(); windowsVisible = true }
                 Button("Bring to front") { application.activate(options: [.activateAllWindows]) }
                 Button(application.isHidden ? "Show app" : "Hide app") {
@@ -89,9 +91,19 @@ struct ApplicationDockItem: View {
                 Button("Quit \(item.name)") { application.terminate() }
             } else { Button("Open \(item.name)") { store.run(item) } }
         }
+        .task(id: hovered) {
+            guard hovered, previews, !store.arranging, application != nil, !windowsVisible,
+                  CGPreflightScreenCaptureAccess() || AXIsProcessTrusted() else { return }
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            guard !Task.isCancelled, presentation.revealed else { return }
+            if AXIsProcessTrusted() { loadWindows() }
+            else { failure = "Allow Accessibility to select or arrange windows." }
+            windowsVisible = true
+        }
         .popover(isPresented: $windowsVisible) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack { Text("\(item.name) windows").font(.headline); Spacer(); Button { loadWindows() } label: { Image(systemName: "arrow.clockwise") } }
+                if previews, let application { LiveWindows(pid: application.processIdentifier) }
                 if let failure {
                     Text(failure).font(.caption).foregroundStyle(.secondary)
                     Button("Accessibility settings…") {
@@ -111,6 +123,14 @@ struct ApplicationDockItem: View {
                                 } label: {
                                     Label(window.title, systemImage: "macwindow").lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(8)
                                 }.buttonStyle(.bordered)
+                                .contextMenu {
+                                    if let application {
+                                        WindowTiles(app: application, window: window.element) { message in
+                                            store.error = message
+                                            windowsVisible = false
+                                        }
+                                    }
+                                }
                             }
                         }
                     }.frame(maxHeight: 300)
@@ -125,7 +145,7 @@ struct ApplicationDockItem: View {
                 activate()
             }
         }
-        .onDisappear { presentation.setDetail(false, for: item.id) }
+        .onDisappear { windowsVisible = false; presentation.setDetail(false, for: item.id) }
     }
     private func activate(modifiers: NSEvent.ModifierFlags = []) {
         if modifiers.contains(.command) {
