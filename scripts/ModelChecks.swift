@@ -104,6 +104,10 @@ struct ModelChecks {
             for focus in [0, 1, 10, 20, 21] {
                 let zoom = grid.stripPositions(hovered: ids[focus], amount: 1.5, neighbors: 2)
                 precondition(zoom[ids[focus]]!.offset == .zero && zoom[ids[focus]]!.scale > 1)
+                let box = grid.frame(for: grid.placements[focus])
+                let pointer = CGPoint(x: box.midX + box.width * 0.25, y: box.midY + box.height * 0.25)
+                let moving = grid.stripPositions(hovered: ids[focus], amount: 1.5, neighbors: 2, pointer: pointer)
+                precondition(moving[ids[focus]]!.scale > 1 && moving[ids[focus]]!.scale < zoom[ids[focus]]!.scale)
                 var end: CGFloat = -grid.surfacePadding - 6
                 for placement in grid.placements {
                     let frame = grid.frame(for: placement)

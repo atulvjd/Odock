@@ -9,6 +9,7 @@ struct ModernDockPreview: View {
 
     @ViewState private var pageIndex = 0
     @ViewState private var brightBackdrop = false
+    @ViewState private var pointer: CGPoint?
     @ViewState private var hovered: UUID?
     @ViewState private var folder: UUID?
     @ViewState private var folderIDs: Set<UUID> = []
@@ -162,7 +163,7 @@ struct ModernDockPreview: View {
     private func tiles(_ page: DockPages.Page) -> some View {
         let grid = page.grid
         let positions = grid.stripPositions(hovered: reduceMotion ? nil : hovered,
-                                            amount: dock.magnification, neighbors: dock.magnificationNeighbors)
+                                            amount: dock.magnification, neighbors: dock.magnificationNeighbors, pointer: pointer)
         return ZStack(alignment: .topLeading) {
             ForEach(page.dock.items) { item in
                 if let placement = grid.placements.first(where: { $0.id == item.id }) {
@@ -182,7 +183,7 @@ struct ModernDockPreview: View {
         }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .modifier(DockHoverTracking(grid: grid, hovered: $hovered))
+        .modifier(DockHoverTracking(grid: grid, hovered: $hovered, pointer: dock.fitSingleStrip == true ? $pointer : nil))
         .padding(grid.surfacePadding)
     }
 

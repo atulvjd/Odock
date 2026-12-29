@@ -69,16 +69,23 @@ struct DockGrid {
 
     // Move each neighbor just enough to clear the magnified icon. The hovered
     // center stays fixed. Use spare gaps to absorb displacement further away.
-    func stripPositions(hovered: UUID?, amount: Double, neighbors: Int) -> [UUID: HoverPosition] {
+    func stripPositions(hovered: UUID?, amount: Double, neighbors: Int, pointer: CGPoint? = nil) -> [UUID: HoverPosition] {
         guard let vertical = stripAxisVertical, let hovered, amount > 1,
               let center = placements.firstIndex(where: { $0.id == hovered }),
               itemLookup[hovered]?.isDockIcon == true else { return [:] }
         let size = unit - gap - 4
         let source = placements[center]
         let growth = placements.map { p -> CGFloat in
-            let distance = abs((vertical ? p.row : p.column) - (vertical ? source.row : source.column))
-            guard p.group == source.group, distance <= neighbors, itemLookup[p.id]?.isDockIcon == true else { return 0 }
-            return (amount - 1) * size * (1 - CGFloat(distance) / CGFloat(neighbors + 1))
+            let cells = abs((vertical ? p.row : p.column) - (vertical ? source.row : source.column))
+            guard p.group == source.group, itemLookup[p.id]?.isDockIcon == true else { return 0 }
+            var distance = CGFloat(cells)
+            if let pointer {
+                let box = frame(for: p)
+                distance = abs(vertical ? box.midY - pointer.y : box.midX - pointer.x) / unit
+            }
+            guard distance < CGFloat(neighbors + 1), neighbors > 0 || cells == 0 else { return 0 }
+            let weight = (1 + cos(.pi * distance / CGFloat(neighbors + 1))) / 2
+            return (amount - 1) * size * weight
         }
         var result: [UUID: HoverPosition] = [:]
         func place(_ strength: CGFloat) -> Bool {

@@ -26,6 +26,7 @@ struct DockStrip: View {
     let settings: () -> Void
     @ObservedObject var presentation: DockPresentationState
     @ViewState private var detail: DockItem?
+    @ViewState private var pointer: CGPoint?
     @ViewState private var hovered: UUID? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var dropBefore: UUID?
@@ -35,7 +36,7 @@ struct DockStrip: View {
         ZStack(alignment: .topLeading) { contents }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .modifier(DockHoverTracking(grid: grid, hovered: $hovered))
+        .modifier(DockHoverTracking(grid: grid, hovered: $hovered, pointer: dock.fitSingleStrip == true ? $pointer : nil))
         .padding(grid.surfacePadding)
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
@@ -89,7 +90,7 @@ struct DockStrip: View {
 
     @ViewBuilder private var contents: some View {
         let positions = grid.stripPositions(hovered: reduceMotion || store.arranging ? nil : hovered,
-                                            amount: dock.magnification, neighbors: dock.magnificationNeighbors)
+                                            amount: dock.magnification, neighbors: dock.magnificationNeighbors, pointer: pointer)
         ForEach(dock.items) { item in
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             let box = grid.frame(for: placement)

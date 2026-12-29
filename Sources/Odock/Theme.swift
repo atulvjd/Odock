@@ -160,12 +160,13 @@ struct DockHoverScale: ViewModifier {
 struct DockHoverTracking: ViewModifier {
     let grid: DockGrid
     @Binding var hovered: UUID?
+    var pointer: Binding<CGPoint?>? = nil
 
     func body(content: Content) -> some View {
         content.onContinuousHover { phase in
             let next: UUID?
             switch phase {
-            case .active(let point): next = grid.icon(at: point)
+            case .active(let point): next = grid.icon(at: point); if next != nil { pointer?.wrappedValue = point }
             case .ended: next = nil
             }
             if next != hovered { hovered = next }
