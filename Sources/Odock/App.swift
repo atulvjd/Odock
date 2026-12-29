@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(true, forKey: "topEdgeFoldersMigration")
         }
         LoginController.shared.enableInitially()
+        WorkspaceRules.shared.start(store)
         manager = DockWindowManager(store: store)
         manager.search = { [weak self] in self?.showSearch() }
         manager.settings = { [weak self] in self?.showSettings() }

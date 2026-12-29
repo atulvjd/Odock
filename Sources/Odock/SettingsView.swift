@@ -94,7 +94,7 @@ struct SettingsView: View {
             }
         }
         .sheet(isPresented: $showingGeneral) {
-            VStack(alignment: .leading, spacing: 15) {
+            ScrollView { VStack(alignment: .leading, spacing: 15) {
                 HStack(spacing: 10) {
                     StudioIcon(symbol: "gearshape", selected: true, size: 38)
                     Text("App settings").font(.title2.weight(.semibold))
@@ -114,10 +114,11 @@ struct SettingsView: View {
                         Button("Login Items settings") { login.openSettings() }
                     }
                 }.modifier(StudioCard())
+                WorkspaceOptions(store: store)
             }
             .toggleStyle(.switch)
             .padding(20)
-            .frame(width: 460)
+            .frame(width: 500) }.frame(width: 510, height: 565)
             .background(DockTheme.canvas)
             .onAppear { login.refresh() }
         }
@@ -374,6 +375,7 @@ struct SettingsView: View {
                                         panel.allowsMultipleSelection = true
                                         if panel.runModal() == .OK { store.insertDropped(panel.urls, into: dock.id) }
                                     }
+                                    Button("Project workspace…") { editingItem = DockItem(name: "", kind: .launchGroup, target: "") }
                                     Button("Website…") { editingItem = DockItem(name: "", kind: .website, target: "") }
                                     Button("Separator") { store.docks[index].items.append(DockItem(name: "", kind: .separator, target: "")) }
                                     Divider()
@@ -966,6 +968,13 @@ struct ItemEditor: View {
 
     @ViewBuilder private var additionalFields: some View {
             if item.kind != .separator {
+                HStack {
+                    Button("Only in app…") { if let id = chooseApplication() { item.onlyInApp = id } }
+                    if let app = item.onlyInApp {
+                        Text(app).lineLimit(1)
+                        Button("Any app") { item.onlyInApp = nil }
+                    }
+                }
                 Picker("Show in dock", selection: Binding(
                     get: { item.visibility ?? .always },
                     set: { item.visibility = $0 }
@@ -1006,6 +1015,7 @@ struct ItemEditor: View {
                 TextField("Exact shortcut name", text: $item.target)
                 Button("Open Shortcuts") { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Shortcuts.app")) }
             } else if item.kind == .launchGroup {
+                ProjectBuilder(item: $item)
                 Text("One website URL, app path, file, or folder per line").font(.caption).foregroundStyle(.secondary)
                 TextEditor(text: $item.target).font(.body.monospaced()).frame(height: 110)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.secondary.opacity(0.25)))

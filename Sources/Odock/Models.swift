@@ -115,6 +115,8 @@ struct DockItem: Identifiable, Codable, Equatable {
     var customSymbol: String? = nil
     var customImage: Data? = nil
     var customColor: String? = nil
+    var onlyInApp: String?
+    var projectDirectory: String?
     var automaticItem: Bool? = nil
     var favorite: Bool? = nil
     var categoryCollapsed: Bool? = nil
@@ -529,6 +531,17 @@ final class DockStore: ObservableObject {
         if item.kind == .launchGroup {
             let destinations = item.target.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             var failed: [String] = []
+            if let path = item.projectDirectory, path.hasPrefix("/"), destinations.contains(path) {
+                let editor = ["com.microsoft.VSCode","com.microsoft.VSCodeInsiders"].compactMap {
+                    NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+                }.first
+                if let editor {
+                    NSWorkspace.shared.open([URL(fileURLWithPath:path)], withApplicationAt:editor, configuration:.init()) {
+                        [weak self] _, failure in
+                        if let failure { Task { @MainActor in self?.error = failure.localizedDescription } }
+                    }
+                } else { failed.append("Install VS Code or VS Code Insiders") }
+            }
             for destination in destinations {
                 let url = destination.hasPrefix("/") || destination.hasPrefix("~")
                     ? URL(fileURLWithPath: NSString(string: destination).expandingTildeInPath)

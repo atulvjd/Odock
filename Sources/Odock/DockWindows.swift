@@ -453,7 +453,7 @@ final class DockWindowManager {
         var result: [UUID: Set<UUID>] = [:]
         for dock in store.docks where dock.enabled {
             guard !store.arranging || store.selectedID != dock.id else { continue }
-            let hidden = Set(dock.items.filter { $0.kind != .separator && !context.shows($0) }.map(\.id))
+            let hidden = Set(dock.items.filter { $0.kind != .separator && (!context.shows($0) || ($0.onlyInApp != nil && $0.onlyInApp != WorkspaceRules.shared.activeID)) }.map(\.id))
             if !hidden.isEmpty { result[dock.id] = hidden }
         }
         return result
