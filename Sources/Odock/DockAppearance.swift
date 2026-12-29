@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 enum DockAppearance {
@@ -29,6 +30,8 @@ extension DockAppearance {
 }
 
 struct DockSurface: View {
+    @AppStorage("OdockWallpaper") private var adapt = false
+    @ViewState private var wallpaper: Color?
     let dock: DockConfiguration
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -36,6 +39,36 @@ struct DockSurface: View {
     @ViewState private var systemAccent = NSColor.controlAccentColor
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: dock.cornerRadius, style: .continuous) }
     var body: some View {
+        surface.task(id: adapt && !reduceTransparency) {
+            wallpaper = nil
+            guard adapt, !reduceTransparency else { return }
+            var last: URL?
+            while !Task.isCancelled {
+                let url = NSScreen.screens.first.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }
+                if last != url {
+                    last = url
+                    let rgb = await Task.detached { () -> [UInt8]? in
+                        guard let url, url.isFileURL,
+                              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                              let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                kCGImageSourceThumbnailMaxPixelSize: 32] as CFDictionary),
+                              let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                        else { return nil }
+                        ctx.interpolationQuality = .high
+                        ctx.draw(thumb, in: CGRect(x: 0,y: 0,width: 1,height: 1))
+                        guard let data = ctx.data else { return nil }
+                        return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 3))
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    wallpaper = rgb.map { Color(red: Double($0[0])/255, green: Double($0[1])/255, blue: Double($0[2])/255) }
+                }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+    @ViewBuilder private var surface: some View {
         if #available(macOS 26.0, *), Self.isLiquidGlass(dock.dockStyle), !reduceTransparency {
             Color.clear
                 .glassEffect(glass, in: shape)
@@ -45,6 +78,7 @@ struct DockSurface: View {
                 }
         } else {
             classicSurface
+                .overlay(shape.fill((wallpaper ?? .clear).opacity(reduceTransparency || dock.dockStyle == "solid" ? 0 : 0.15)))
                 .overlay(shape.fill(DockAppearance.accent(dock.accentName).opacity(dock.dockStyle == "solid" ? 0.04 : 0.02)))
                 .overlay {
                     if contrast == .increased {
@@ -67,6 +101,7 @@ struct DockSurface: View {
     @available(macOS 26.0, *)
     private var glass: Glass {
         let material: Glass = dock.dockStyle == "liquidGlassClear" ? .clear : .regular
+        if adapt, let wallpaper { return material.tint(wallpaper.opacity(0.32)).interactive() }
         let tint = dock.liquidGlassUsesSystemAccent ? Color(nsColor: systemAccent).opacity(0.35) : nil
         return material.tint(tint).interactive()
     }
