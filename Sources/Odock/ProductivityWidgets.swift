@@ -6,6 +6,7 @@ struct ProductivityWidget: View {
     var opened: (Bool) -> Void
     @ObservedObject private var store = ProductivityStore.shared
     @ViewState private var showing = false
+    @ViewState private var clips = false
     private var notes: Bool { kind == .notes }
     var body: some View {
         Button { showing.toggle() } label: {
@@ -23,7 +24,15 @@ struct ProductivityWidget: View {
             .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.08)))
         }.buttonStyle(.plain)
         .popover(isPresented: $showing) {
-            if notes { NotesPanel() } else { ClipboardPanel() }
+            VStack(spacing: 0) {
+                if notes {
+                    Picker("View", selection: $clips) {
+                        Text("Notes").tag(false)
+                        Text("Clipboard").tag(true)
+                    }.labelsHidden().pickerStyle(.segmented).padding(12)
+                }
+                if notes && !clips { NotesPanel() } else { ClipboardPanel() }
+            }
         }
         .onChange(of: showing) { _, value in opened(value) }
         .onDisappear { opened(false) }
@@ -94,7 +103,8 @@ struct ClipboardPanel: View {
                 Spacer()
                 Toggle("Capture", isOn: Binding(get: { store.monitoring }, set: { store.setMonitoring($0) })).toggleStyle(.switch).labelsHidden().help("Pause or enable clipboard history")
             }
-            Text("Opt-in text history, held in memory only. Up to 50 clips. Marked confidential/transient copies are skipped; unmarked sensitive text may still be captured.")
+            Toggle("Include PNG images up to 2 MB", isOn: $store.captureImages)
+            Text("50 clips in memory, including up to 10 images. Unmarked sensitive content may be captured. Clearing also removes pins.")
                 .font(.caption).foregroundStyle(.secondary)
             TextField("Search copied text", text: $search).textFieldStyle(.roundedBorder)
             ScrollView {
@@ -102,14 +112,20 @@ struct ClipboardPanel: View {
                     ForEach(store.history.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) }) { entry in
                         HStack(alignment: .top) {
                             Button {
-                                if store.copy(entry.text) { copiedID = entry.id }
+                                if store.reuse(entry) { copiedID = entry.id }
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text(entry.text).lineLimit(3).font(.callout)
+                                    if let data = entry.png, let image = NSImage(data: data) {
+                                        Image(nsImage: image).resizable().scaledToFit().frame(height: 64)
+                                    } else { Text(entry.text).lineLimit(3).font(.callout) }
+                                    if entry.uses > 0 { Text("Reused \(entry.uses)×").font(.caption2) }
                                     Text(copiedID == entry.id ? "Copied · Paste with ⌘V" : entry.date.formatted(date: .omitted, time: .shortened))
                                         .font(.caption2).foregroundStyle(.secondary)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.plain)
+                            Button { store.pin(entry.id) } label: {
+                                Image(systemName: entry.pinned ? "pin.fill" : "pin")
+                            }.buttonStyle(.borderless).help(entry.pinned ? "Unpin" : "Pin")
                             Button { store.removeEntry(entry.id) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Remove clip")
                         }.padding(10).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
                     }

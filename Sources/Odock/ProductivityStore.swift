@@ -11,7 +11,10 @@ struct QuickNote: Identifiable, Codable, Equatable {
 struct ClipboardEntry: Identifiable, Equatable {
     var id = UUID()
     let text: String
-    let date: Date
+    var date: Date
+    var png: Data?
+    var pinned = false
+    var uses = 0
 }
 
 @MainActor
@@ -20,6 +23,7 @@ final class ProductivityStore: ObservableObject {
     @Published private(set) var notes: [QuickNote] = []
     @Published private(set) var history: [ClipboardEntry] = []
     @Published private(set) var monitoring = false
+    @Published var captureImages = false
     @Published var error: String?
     private let notesURL: URL
     private var timer: Timer?
@@ -71,14 +75,45 @@ final class ProductivityStore: ObservableObject {
         guard monitoring, board.changeCount != changeCount else { return }
         changeCount = board.changeCount
         let types = Set((board.types ?? []).map(\.rawValue))
-        guard Self.excludedTypes.allSatisfy({ !types.contains($0) }), let text = board.string(forType: .string) else { return }
-        record(text)
+        guard Self.excludedTypes.allSatisfy({ !types.contains($0) }) else { return }
+        if let text = board.string(forType: .string) { record(text) }
+        else if captureImages, let png = board.data(forType: .png), png.count <= 2_000_000,
+                let image = NSImage(data: png), image.size.width <= 6000, image.size.height <= 6000 {
+            insert(ClipboardEntry(text: "PNG image", date: Date(), png: png))
+        }
     }
     func record(_ text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 100_000 else { return }
-        history.removeAll { $0.text == text }
-        history.insert(ClipboardEntry(text: text, date: Date()), at: 0)
-        if history.count > 50 { history.removeLast(history.count - 50) }
+        insert(ClipboardEntry(text: text, date: Date()))
+    }
+    private func insert(_ entry: ClipboardEntry) {
+        var value = entry
+        if let i = history.firstIndex(where: { $0.text == entry.text && $0.png == entry.png }) {
+            value = history.remove(at: i)
+            value.date = entry.date
+        }
+        if value.png != nil && history.filter({ $0.png != nil }).count >= 10 {
+            guard let i = history.lastIndex(where: { !$0.pinned && $0.png != nil }) else { return }
+            history.remove(at: i)
+        }
+        history.insert(value, at: value.pinned ? 0 : history.prefix(while: { $0.pinned }).count)
+        if history.count > 50 { history.removeLast() }
+    }
+    func pin(_ id: UUID) {
+        guard let i = history.firstIndex(where: { $0.id == id }) else { return }
+        var entry = history.remove(at: i)
+        entry.pinned.toggle()
+        history.insert(entry, at: entry.pinned ? 0 : history.prefix(while: { $0.pinned }).count)
+    }
+    func reuse(_ entry: ClipboardEntry) -> Bool {
+        if let png = entry.png {
+            let board = NSPasteboard.general
+            board.clearContents()
+            guard board.setData(png, forType: .png) else { return false }
+            changeCount = board.changeCount
+        } else if !copy(entry.text) { return false }
+        if let i = history.firstIndex(where: { $0.id == entry.id }) { history[i].uses += 1 }
+        return true
     }
     func copy(_ text: String) -> Bool {
         let board = NSPasteboard.general

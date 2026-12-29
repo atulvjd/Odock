@@ -171,6 +171,11 @@ struct ModelChecks {
         precondition(productivity.history.count == 50)
         productivity.record("Clip 20")
         precondition(productivity.history.count == 50 && productivity.history.first?.text == "Clip 20")
+        let pin = productivity.history[0].id
+        productivity.pin(pin)
+        for i in 1...60 { productivity.record("New \(i)") }
+        productivity.record("Clip 20")
+        precondition(productivity.history[0].id == pin && productivity.history[0].pinned)
         productivity.record("   ")
         productivity.record(String(repeating: "x", count: 100001))
         precondition(productivity.history.count == 50)
