@@ -19,7 +19,7 @@ import Combine
                 guard let store, !store.arranging, store.draggingItemID == nil, NSApp.modalWindow == nil,
                       !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return }
                 if let profile = self.rules[id].flatMap(UUID.init(uuidString:)) { store.switchProfile(profile) }
-                if store.docks.contains(where: { $0.items.contains { $0.onlyInApp != nil } }) { store.changed?() }
+                if UserDefaults.standard.bool(forKey:"adaptive") || store.docks.contains(where: { $0.items.contains { $0.onlyInApp != nil } }) { store.changed?() }
             }
     }
 }

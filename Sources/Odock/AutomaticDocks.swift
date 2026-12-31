@@ -160,6 +160,12 @@ final class AutomaticDocks {
                       let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                       app.activationPolicy == .regular, app.bundleIdentifier != "com.odock.app",
                       let path = app.bundleURL?.path else { return }
+                if UserDefaults.standard.bool(forKey:"predict") {
+                    let key = "usageHour" + String(Calendar.current.component(.hour,from:Date()) / 4)
+                    var weights = UserDefaults.standard.dictionary(forKey:key) as? [String:Int] ?? [:]
+                    weights[path,default:0] += 1
+                    UserDefaults.standard.set(weights,forKey:key)
+                }
                 var counts = self.dailyCounts()
                 counts[self.today, default: [:]][path, default: 0] += 1
                 UserDefaults.standard.set(counts, forKey: self.usageKey)
@@ -194,6 +200,12 @@ final class AutomaticDocks {
         if requested.contains(.apps) {
             for counts in dailyCounts().values {
                 for (path, count) in counts { usage[path, default: 0] += count }
+            }
+        }
+        if UserDefaults.standard.bool(forKey:"predict") {
+            let key = "usageHour" + String(Calendar.current.component(.hour,from:Date()) / 4)
+            for (path,count) in UserDefaults.standard.dictionary(forKey:key) as? [String:Int] ?? [:] {
+                if usage[path] != nil { usage[path,default:0] += 4 * min(100,count) }
             }
         }
         let counts = usage
