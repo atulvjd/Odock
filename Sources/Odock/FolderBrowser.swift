@@ -54,7 +54,7 @@ struct FolderBrowser: View {
                                     Spacer(minLength: 0)
                                 }.padding(.horizontal, 8).frame(height: 36).contentShape(Rectangle())
                                     .background(hovered == url.path ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                            }.buttonStyle(.plain).onHover { hovered = $0 ? url.path : nil }
+                            }.buttonStyle(.plain).modifier(FilePreview(path:url.path)).onHover { hovered = $0 ? url.path : nil }
                         }
                     }
                 } else {
@@ -67,7 +67,7 @@ struct FolderBrowser: View {
                                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                                     .resizable().scaledToFit()
                             }
-                        }.buttonStyle(.plain).help(url.lastPathComponent)
+                        }.buttonStyle(.plain).modifier(FilePreview(path:url.path)).help(url.lastPathComponent)
                     }
 
                 }
@@ -94,7 +94,8 @@ struct FolderBrowser: View {
 
     private func open(_ url: URL) {
         if Self.browsable(url) { directory = url }
-        else if !NSWorkspace.shared.open(url) { failure = "Could not open \(url.lastPathComponent)." }
+        else if NSWorkspace.shared.open(url) { DockExtras.shared.remember(DockItem(name:url.lastPathComponent,kind:.file,target:url.path)) }
+        else { failure = "Could not open \(url.lastPathComponent)." }
     }
 
     private func tile<Icon: View>(name: String, key: String, @ViewBuilder icon: () -> Icon) -> some View {

@@ -117,7 +117,7 @@ struct UtilityWidget: View {
                             if agenda.tasks.isEmpty { Text("No tasks loaded").font(.caption2) }
                         } else {
                             ForEach(agenda.appointments, id: \.eventIdentifier) { event in
-                                VStack(alignment: .leading) { Text(event.title ?? "Event"); Text(event.startDate, style: .date); Text(event.startDate, style: .time).foregroundStyle(.secondary) }.font(.caption2)
+                                MeetingRow(event:event)
                             }
                             if agenda.appointments.isEmpty { Text("No upcoming events loaded").font(.caption2) }
                         }

@@ -51,8 +51,8 @@ struct SmartFolderBrowser: View {
                         ForEach(files, id: \.self) { url in
                             HStack {
                                 Button(url.lastPathComponent) {
-                                    if !NSWorkspace.shared.open(url) { error = "Could not open \(url.lastPathComponent)." }
-                                }.buttonStyle(.plain).lineLimit(1).truncationMode(.middle)
+                                    if NSWorkspace.shared.open(url) { DockExtras.shared.remember(DockItem(name:url.lastPathComponent,kind:.file,target:url.path)) } else { error = "Could not open \(url.lastPathComponent)." }
+                                }.buttonStyle(.plain).modifier(FilePreview(path:url.path)).lineLimit(1).truncationMode(.middle)
                                 Spacer()
                                 Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
                                     Image(systemName: "folder")
