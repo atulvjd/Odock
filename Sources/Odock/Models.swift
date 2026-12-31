@@ -150,9 +150,11 @@ enum DockAnimationStyle: String, Codable, CaseIterable, Identifiable {
 struct DockDisplayOverrides: Codable, Equatable {
     var iconSize: Double?
     var offset: Double?
+    var itemGap: Double?
+    var zoom: Double?
     var revealDelay: Double?
 
-    var isEmpty: Bool { iconSize == nil && offset == nil && revealDelay == nil }
+    var isEmpty: Bool { iconSize == nil && offset == nil && itemGap == nil && zoom == nil && revealDelay == nil }
 }
 
 struct DockConfiguration: Identifiable, Codable, Equatable {
@@ -208,6 +210,8 @@ struct DockConfiguration: Identifiable, Codable, Equatable {
     func onDisplay(_ identifier: String?) -> Self {
         guard let identifier, let overrides = displayOverrides[identifier] else { return self }
         var result = self
+        if let gap = overrides.itemGap { result.itemGap = max(0,min(40,gap)) }
+        if let zoom = overrides.zoom { result.magnification = max(1,min(2,zoom)) }
         if let size = overrides.iconSize { result.iconSize = min(64, max(28, size)) }
         if let offset = overrides.offset { result.offset = min(400, max(-400, offset)) }
         if let delay = overrides.revealDelay { result.revealDelay = min(1.5, max(0, delay)) }

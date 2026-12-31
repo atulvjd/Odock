@@ -22,6 +22,10 @@ struct DockDisplaySettings: View {
                     } else {
                         Text(display.name).font(.caption).foregroundStyle(.secondary)
                     }
+                    overrideControl("Item spacing", display: display.id, field: \.itemGap,
+                                    inherited: config.itemGap, range: 0...40, step: 1, unit: "pt")
+                    overrideControl("Magnification", display: display.id, field: \.zoom,
+                                    inherited: config.magnification, range: 1...2, step: 0.05, unit: "×")
                     overrideControl("Icon size", display: display.id, field: \.iconSize,
                              inherited: config.iconSize, range: 28...64, step: 2, unit: "pt")
                     overrideControl("Position offset", display: display.id, field: \.offset,
