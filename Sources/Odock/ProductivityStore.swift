@@ -125,3 +125,17 @@ final class ProductivityStore: ObservableObject {
     func removeEntry(_ id: UUID) { history.removeAll { $0.id == id } }
     func clearHistory() { history = [] }
 }
+
+enum ClipTransform {
+    static func apply(_ name:String,_ text:String) -> String {
+        switch name {
+        case "Uppercase": return text.uppercased()
+        case "Lowercase": return text.lowercased()
+        case "Single line": return text.split(whereSeparator: \.isWhitespace).joined(separator:" ")
+        case "Extract links":
+            let detector = try? NSDataDetector(types:NSTextCheckingResult.CheckingType.link.rawValue)
+            return detector?.matches(in:text,range:NSRange(text.startIndex...,in:text)).compactMap { $0.url?.absoluteString }.joined(separator:"\n") ?? ""
+        default: return text.trimmingCharacters(in:.whitespacesAndNewlines)
+        }
+    }
+}

@@ -123,6 +123,16 @@ struct ClipboardPanel: View {
                                         .font(.caption2).foregroundStyle(.secondary)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.plain)
+                            if entry.png == nil {
+                                Menu {
+                                    ForEach(["Clean text","Uppercase","Lowercase","Extract links","Single line"],id:\.self) { name in
+                                        Button(name) {
+                                            let value = ClipTransform.apply(name,entry.text)
+                                            if !value.isEmpty && store.copy(value) { copiedID = entry.id }
+                                        }
+                                    }
+                                } label: { Image(systemName:"textformat") }.menuStyle(.borderlessButton).fixedSize()
+                            }
                             Button { store.pin(entry.id) } label: {
                                 Image(systemName: entry.pinned ? "pin.fill" : "pin")
                             }.buttonStyle(.borderless).help(entry.pinned ? "Unpin" : "Pin")
