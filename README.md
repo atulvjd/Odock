@@ -6,6 +6,37 @@ Add **Live widget** items for a Focus Timer (start, pause, reset; right-click th
 
 Add a **Separator** item and name it for a category such as Work or Media. Drag it into position in the item list. Vertical docks show a full-width labeled line, and following items stay below that category divider. Click the label to collapse or expand everything up to the next separator. Collapsed state is saved; items remain accessible in settings for editing and reordering.
 
+## Odock Tools in 1.40
+
+Open **Odock Tools** from the menu bar or app settings. Press **⌃⌥⌘Space** to search commands and dock items across profiles. Opening a widget, smart folder or system panel from the palette leaves the active profile in place.
+
+| Section | Things to try |
+| --- | --- |
+| Workspace | Capture an app layout and restore it alongside a launch group. Create a temporary top dock from files or apps. Reopen recently closed apps, recent items or the last closed Brave tab. |
+| Designer | Drag an item onto another to insert before it. Drop on **+** to append. Export a dock preset with items or a theme with appearance and spacing. Imported presets start disabled. Mirrored docks remain read-only. |
+| Motion & icons | Try magnetic movement, a glass highlight, launch animations, floating groups, widget expansion, global icon treatments, timing curves and gestures. Per-display zoom and spacing are in Studio’s display overrides. |
+| Intelligence | Enable four-hour time-of-day weighting on Frequent Apps, group Brave sites by known domains, or show shortcuts for Finder, supported browsers and VS Code. Review missing paths, duplicate destinations and last-use dates before editing. |
+| System | View CPU, memory, network and thermal pressure. Check Bluetooth battery reports, open connection settings and adjust Music or Spotify volume. Use reduced polling on battery. |
+| Developer | Select a trusted local repository. Check branch and working tree, inspect a listening port, start a dev server or run a saved shell command. Combine a launch group with a server command. Review GitHub requests and manage Docker containers. |
+| Recovery | Save a snapshot, enable automatic snapshots, restore a previous setup or synchronize through an iCloud Drive folder. |
+
+### Files, widgets and permissions
+
+- Turn on **Space previews hovered files** or right-click for Quick Look. With drop routing enabled, drop documents onto an app to open them. Dropping files on a site opens the site and stages the files in Finder and Drop Shelf for manual transfer. Running a Shortcut with files requires confirmation.
+- In Clipboard, use the text menu for plain text, case conversion, link extraction and whitespace cleanup. Calendar items show relative time and a Join link for recognized meeting URLs.
+- Add **Activity**, **Project** or **GitHub** from the widget gallery. GitHub uses your signed-in `gh` CLI after opt-in. Docker uses the active CLI context. Commands run in the chosen directory after confirmation. Saved commands are plain text. Avoid storing credentials.
+- Workspace restoration uses Accessibility and matches available windows by app and order. It cannot reconstruct unsaved documents. Accessibility also enables simulated shortcuts. Music and Spotify volume use Automation.
+- The sharing option detects mirrored displays and some capture processes. Use **⌃⌥⌘H** to hide docks manually before sharing sensitive content. Bluetooth readings depend on what macOS exposes. Thermal pressure is a four-level indicator. Network rates combine traffic on en interfaces.
+- Recent activity is session-only. Last-use dates and optional time-of-day counts are local. Smart grouping, temporary docks and adaptive shortcuts are display-only.
+
+### Backup and sync
+
+Automatic snapshots keep the latest 30 local copies and throttle writes to once per minute. Use **Save snapshot now** before major changes. A restore saves a separate recovery file. Backups cover dock profiles, including links and file paths. Clipboard, notes, developer commands and global Tools preferences stay separate.
+
+For one-way sync, publish to a private iCloud Drive folder on one Mac and choose **Follow a trusted Mac’s file** on the other. Only follow a file whose writers you trust. Incoming changes can replace every profile. Odock checks periodically and pauses when it detects conflicting local edits. File paths must exist on each Mac. Use manual import for a one-time transfer.
+
+Run `bash scripts/check-models.sh` and `bash scripts/check-tools.sh` to check the layout engine and Tools behavior with test fixtures.
+
 ## Match your Mac Dock
 
 Open **Match my Mac Dock** in the Odock Studio sidebar. Preview the items before adding a separate dock to the current profile.
@@ -35,7 +66,7 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 ## Make it yours
 
 - Right-click a dock app, file, or website for quick actions. Copy a link or path, reveal a file in Finder, or move an item to another dock. Choose **Keep in Dock** on a recent app to pin it.
-- Choose **Add to Favorites** from an item’s menu, then use the star in **Search Docks** to filter results across profiles. Favorites stay in their original dock positions.
+- Choose **Add to Favorites** from an item’s menu, then use the star in **Command Palette** to filter results across profiles. Favorites stay in their original dock positions.
 - In **Navigate Dock**, type the first letters of an item’s name to jump to it across pages. Press Return to open it or Escape to exit.
 - Use the diagonal arrows in **Dock preview** to inspect a long dock at a larger scale. Hover over an icon to see its name.
 
@@ -60,7 +91,7 @@ The settings window opens on launch. After closing it, use the stacked-squares m
 - Launch at login is enabled initially using macOS Login Items. Control it with the sidebar switch, and approve it in System Settings if macOS requests approval. Subsequent launches run in the background. Keep the app at a stable location (preferably Applications) when enabling login launch.
 - Choose **Add item → Live widget** to add a live clock, calendar date tile, or system uptime tile alongside shortcuts. Widget docks expand to fit their tiles on vertical edges.
 - Additional live widgets include Spotify, Battery, Storage, and System load. Spotify defaults to 3×2 cells with album art, track/artist, playback progress, and previous/play/next buttons. Click Connect Spotify and allow Automation access; it works with the installed Spotify Mac app, not its browser player. Battery and other status widgets default to 2×2 with compact layouts available. Battery reports charging/power state; Storage shows available space; System load shows the one-minute load average, not CPU utilization.
-- **Quick Notes** and **Clipboard History** are available under Add item → Live widget. Notes save automatically to `~/Library/Application Support/Odock/notes.json` and support search, copying, and deletion. Clipboard history is off initially and captures future text copies only after you enable Capture. It keeps up to 50 entries in memory, supports search/removal/clear, and forgets them on quit. Click a clip to copy it, then paste with Command-V. Confidential/transient pasteboard markers are skipped, but unmarked sensitive text can still be captured; pause Capture when needed. History is not uploaded or saved to disk.
+- **Quick Notes** and **Clipboard History** are available under Add item → Live widget. Notes save automatically to `~/Library/Application Support/Odock/notes.json` and support search, copying, and deletion. Clipboard history starts off. Enable Capture for new text copies and optionally include PNGs. It keeps up to 50 entries in memory, supports search/removal/clear, and forgets them on quit. Click a clip to copy it, then paste with Command-V. Confidential/transient pasteboard markers are skipped, but unmarked sensitive text can still be captured; pause Capture when needed. History is not uploaded or saved to disk.
 - Adjust icon size and position. Hidden docks reveal only at the outermost point of the actual screen edge beside their dock segment. Moving near the edge, hovering over the dock’s resting area, or dragging a scrollbar does not reveal them. After revealing, move onto the dock to use its items, then move away to hide it. This works across the space reserved by the macOS menu bar and system Dock.
 - Under **Reveal & Animation**, choose Slide, Slide & fade, or Instant. Set reveal delay (0–1.5 seconds), animation duration (0.1–1.2 seconds), and hide delay (0–1 second) separately for each dock. Existing docks start with a 0.2-second reveal delay, a 0.3-second slide, and a 0.15-second hide delay. System Reduce Motion disables sliding.
 - Assign **Option + Command + 1–9** to pause or resume a dock's hover activation. A hotkey never pins a dock open. Choose distinct hotkeys for each dock.
@@ -75,7 +106,7 @@ The app is locally ad-hoc signed for development. Distribution signing, drag-and
 
 ## Search and backups
 
-Use **Control + Option + Command + Space** or **Search Docks** in the menu bar to search item names, destinations, profiles, and dock names. Enter opens the first result. Widgets and system controls open their dock settings. Results include collapsed and disabled docks across profiles; selecting another profile switches to it.
+Use **Control + Option + Command + Space** or **Command Palette** in the menu bar to search item names, destinations, profiles, and dock names. Return opens the selected result. Widgets, smart folders and system controls open in a separate window. Results include collapsed and disabled docks across profiles.
 
 Use **Export backup** and **Import backup** in the settings sidebar to transfer all profiles, dock layouts, appearance, and widget preferences as JSON. Import replaces the setup after confirmation and saves a recovery JSON beside the configuration in Application Support/Odock. Notes, clipboard history, login registration, and running timer sessions are excluded. File destinations still need to exist on the receiving Mac.
 
@@ -96,7 +127,7 @@ The v1.27 dock attempted to scale the entire view into its panel after calculati
 
 Under **Appearance**, choose **Apply a finish** for Graphite, Frost, Paper, or Studio. Each finish changes only appearance options and can be customized or undone.
 
-Open **Search Docks** with Control–Option–Command–Space. Search matches item names, types, dock names, profiles, and destinations. Use the arrow keys and Return to open a result. Launching a shortcut in another profile leaves the active profile in place.
+Open **Command Palette** with Control–Option–Command–Space. Search matches item names, types, dock names, profiles, and destinations. Use the arrow keys and Return to open a result. Launching a shortcut in another profile leaves the active profile in place.
 
 ### Workspace and window controls
 
