@@ -1,9 +1,9 @@
 import SwiftUI
 
 enum DockWidget: String, CaseIterable, Identifiable {
-    case events, reminders, dropShelf, clock, calendar, uptime, spotify, battery, storage, systemLoad, notes, clipboard, focusTimer, worldClock, monthCalendar, memory
+    case github, project, activity, events, reminders, dropShelf, clock, calendar, uptime, spotify, battery, storage, systemLoad, notes, clipboard, focusTimer, worldClock, monthCalendar, memory
     var id: String { rawValue }
-    var title: String { self == .events ? "Upcoming Events" : self == .dropShelf ? "Drop Shelf" : self == .focusTimer ? "Focus Timer" : self == .worldClock ? "World Clock" : self == .monthCalendar ? "Month Calendar" : self == .notes ? "Quick Notes" : self == .clipboard ? "Clipboard History" : self == .systemLoad ? "System load" : self == .spotify ? "Spotify" : rawValue.capitalized }
+    var title: String { self == .github ? "GitHub" : self == .events ? "Upcoming Events" : self == .dropShelf ? "Drop Shelf" : self == .focusTimer ? "Focus Timer" : self == .worldClock ? "World Clock" : self == .monthCalendar ? "Month Calendar" : self == .notes ? "Quick Notes" : self == .clipboard ? "Clipboard History" : self == .systemLoad ? "System load" : self == .spotify ? "Spotify" : rawValue.capitalized }
 }
 
 struct WidgetTile: View {
@@ -16,7 +16,9 @@ struct WidgetTile: View {
         let dimensions = tileSize ?? CGSize(width: size * 2.6 + 20, height: size + 4)
         let kind = DockWidget(rawValue: item.target) ?? .clock
         Group {
-        if [.events, .reminders, .dropShelf].contains(kind) { UtilityWidget(kind: item.target, dimensions: dimensions) }
+        if kind == .activity { ResourceGraphs(compact:true).frame(width:dimensions.width,height:dimensions.height) }
+        else if kind == .github || kind == .project { DeveloperWidget(kind:kind).frame(width:dimensions.width,height:dimensions.height) }
+        else if [.events, .reminders, .dropShelf].contains(kind) { UtilityWidget(kind: item.target, dimensions: dimensions) }
         else if [.focusTimer, .worldClock, .monthCalendar, .memory].contains(kind) { ExtraWidget(item: item, dimensions: dimensions) }
         else if kind == .notes || kind == .clipboard { ProductivityWidget(kind: kind, tileSize: dimensions, opened: opened) }
         else if kind == .spotify { SpotifyWidget(tileSize: dimensions) }
@@ -37,7 +39,7 @@ struct WidgetTile: View {
                             Text(context.date.formatted(.dateTime.month(.abbreviated).year())).foregroundStyle(.secondary)
                         }.font(.system(size: size * 0.2, weight: .medium))
                     }
-                case .events, .reminders, .dropShelf, .spotify, .battery, .storage, .systemLoad, .notes, .clipboard, .focusTimer, .worldClock, .monthCalendar, .memory: EmptyView()
+                case .github, .project, .activity, .events, .reminders, .dropShelf, .spotify, .battery, .storage, .systemLoad, .notes, .clipboard, .focusTimer, .worldClock, .monthCalendar, .memory: EmptyView()
                 case .uptime:
                     let minutes = Int(ProcessInfo.processInfo.systemUptime / 60)
                     Text("\(minutes / 60)h \(minutes % 60)m").font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
