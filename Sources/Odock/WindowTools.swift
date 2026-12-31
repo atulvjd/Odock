@@ -91,7 +91,7 @@ struct LiveWindows: View {
                         }
                     }
                     frames = images
-                    try await Task.sleep(for:.seconds(1))
+                    try await Task.sleep(for:.seconds(DockExtras.saving ? 4 : 1))
                 } catch { break }
             }
         }

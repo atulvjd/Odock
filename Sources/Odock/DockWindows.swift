@@ -29,6 +29,15 @@ struct DockStrip: View {
     @ViewState private var pointer: CGPoint?
     @ViewState private var hovered: UUID? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("magnetic") private var magnetic = false
+    @AppStorage("shine") private var shine = false
+    @AppStorage("islands") private var islands = false
+    @AppStorage("floatingGroups") private var floating = false
+    @AppStorage("iconPack") private var iconPack = "Original"
+    @AppStorage("motionDuration") private var duration = 0.18
+    @AppStorage("motionBounce") private var bounce = 0.15
+    @AppStorage("motionCurve") private var curve = "Smooth"
+    @AppStorage("routeDrops") private var routeDrops = false
     @ViewState private var dropBefore: UUID?
     @ViewState private var dropAtEnd = false
 
@@ -36,7 +45,13 @@ struct DockStrip: View {
         ZStack(alignment: .topLeading) { contents }
         .frame(width: grid.contentSize.width, height: grid.contentSize.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .modifier(DockHoverTracking(grid: grid, hovered: $hovered, pointer: dock.fitSingleStrip == true ? $pointer : nil))
+        .modifier(DockHoverTracking(grid: grid, hovered: $hovered, pointer: dock.fitSingleStrip == true || magnetic || shine ? $pointer : nil))
+        .background {
+            if shine, hovered != nil, !reduceMotion, let pointer {
+                RadialGradient(colors:[.white.opacity(0.21),.clear],center:UnitPoint(x:pointer.x/max(grid.contentSize.width,1),y:pointer.y/max(grid.contentSize.height,1)),startRadius:0,endRadius:86)
+                    .clipShape(RoundedRectangle(cornerRadius:dock.cornerRadius)).allowsHitTesting(false)
+            }
+        }
         .padding(grid.surfacePadding)
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
@@ -75,6 +90,16 @@ struct DockStrip: View {
                 }
             }
         }
+        .onChange(of:presentation.revealed) { _,visible in
+            if !visible { hovered = nil; pointer = nil }
+        }
+        .onChange(of:hovered) { old,new in
+            if let item = dock.items.first(where:{ $0.id == new && $0.kind == .file }) {
+                DockExtras.shared.hoveredFile = item.target
+            } else if dock.items.contains(where:{ $0.id == old && $0.kind == .file }) {
+                DockExtras.shared.hoveredFile = nil
+            }
+        }
         .onChange(of: detail?.id) { old, new in
             if let old { presentation.setDetail(false, for: old) }
             if let new { presentation.setDetail(true, for: new) }
@@ -84,6 +109,7 @@ struct DockStrip: View {
             if let item = dock.items.first(where: { $0.id == id }) { activate(item, fromKeyboard: true) }
         }
         .onDisappear {
+            if dock.items.contains(where:{ $0.id == hovered && $0.kind == .file }) { DockExtras.shared.hoveredFile = nil }
             if let detail { presentation.setDetail(false, for: detail.id) }
         }
     }
@@ -94,7 +120,7 @@ struct DockStrip: View {
         ForEach(dock.items) { item in
             if let placement = grid.placements.first(where: { $0.id == item.id }) {
             let box = grid.frame(for: placement)
-            let shift = positions[item.id]?.offset ?? .zero
+            let shift = displacement(box, item, positions[item.id]?.offset ?? .zero)
             let scale = store.arranging || reduceMotion ? 1 : positions[item.id]?.scale ?? grid.magnification(for: placement, hovered: hovered,
                 amount: dock.magnification, neighbors: dock.magnificationNeighbors)
             Group {
@@ -102,8 +128,10 @@ struct DockStrip: View {
                 Color.clear.contentShape(Rectangle()).accessibilityHidden(true)
             } else if item.isPlainDivider {
                 DockDivider(verticalDock: dock.edge.vertical, thickness: dividerThickness(item))
+                    .frame(width:box.width,height:box.height).contentShape(Rectangle())
+                    .onTapGesture { if floating { detail = item } }
             } else if item.kind == .separator {
-                Button { store.toggleCategory(item.id, dockID: dock.id) } label: {
+                Button { if floating || dock.activeSource == .brave { detail = item } else { store.toggleCategory(item.id, dockID: dock.id) } } label: {
                 if dock.edge.vertical {
                     VStack(spacing: 5) {
                         Rectangle().fill(.white.opacity(0.25)).frame(height: 1)
@@ -132,6 +160,7 @@ struct DockStrip: View {
                 }
                 .buttonStyle(DockPressStyle())
                 .contextMenu {
+                    if item.kind == .file { Button("Quick Look") { DockExtras.preview(item.target) } }
                     DockItemActions(store: store, dockID: dock.id, item: item)
                     if !dock.isMirror {
                         Divider()
@@ -144,13 +173,14 @@ struct DockStrip: View {
                 .help(item.kind == .shortcut ? "\(item.name) · \(item.keyLabel)" : item.name)
             }
             }
+            .modifier(IconTreatment(pack:item.isDockIcon ? iconPack : "Original"))
             .background { if !item.name.isEmpty && !store.arranging { HoverName(name: item.name, edge: dock.edge) } }
             .accessibilityLabel(item.name)
             .accessibilityAddTraits(presentation.focusedItem == item.id ? [.isSelected] : [])
             .frame(width: box.width, height: box.height)
             .contentShape(Rectangle())
             .background {
-                if item.kind == .file || item.kind == .smartFolder || item.kind == .widget {
+                if item.kind == .file || item.kind == .smartFolder || item.kind == .widget || item.kind == .separator {
                     DockAnchoredPopover(isPresented: Binding(
                         get: { detail?.id == item.id },
                         set: { if !$0 && detail?.id == item.id { detail = nil } }
@@ -179,6 +209,10 @@ struct DockStrip: View {
             }
             .dropDestination(for: URL.self) { urls, _ in
                 dropBefore = nil
+                if routeDrops && !store.arranging && urls.allSatisfy({ $0.isFileURL }) {
+                    if item.kind == .application && store.openDocuments(urls,using:item) { return true }
+                    if item.kind == .website || item.kind == .macShortcut { return FileRoute.send(urls,item) }
+                }
                 if dock.isMirror { return store.openDocuments(urls, using: item) }
                 store.insertDropped(urls, into: dock.id, before: item.id)
                 return !urls.isEmpty
@@ -190,7 +224,7 @@ struct DockStrip: View {
                 if dropBefore == item.id {
                     RoundedRectangle(cornerRadius: 10).stroke(DockTheme.accent, lineWidth: 2)
                         .overlay(alignment: .top) {
-                            Text(dock.isMirror ? "Open" : "Insert before").font(.system(size: 9, weight: .bold)).padding(4).foregroundStyle(.black).background(DockTheme.accent, in: Capsule())
+                            Text(dock.isMirror || (routeDrops && [.website,.application,.macShortcut].contains(item.kind) && !store.arranging) ? "Open" : "Insert before").font(.system(size: 9, weight: .bold)).padding(4).foregroundStyle(.black).background(DockTheme.accent, in: Capsule())
                         }.allowsHitTesting(false)
                 }
             }
@@ -201,8 +235,14 @@ struct DockStrip: View {
                     }
                 }
             }
+            .overlay(alignment:.topTrailing) {
+                if islands && item.kind == .widget && !store.arranging {
+                    Button { detail = item } label: { Image(systemName:"arrow.up.left.and.arrow.down.right").padding(5).background(.regularMaterial,in:Circle()) }.buttonStyle(.plain)
+                }
+            }
+            .modifier(DockGesture(item:item,store:store,enabled:!store.arranging))
             .offset(shift)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: shift)
+            .animation(reduceMotion ? nil : motion, value: shift)
             .offset(x: box.minX, y: box.minY)
             .zIndex(hovered == item.id ? 2 : scale > 1 ? 1 : 0)
             }
@@ -210,6 +250,17 @@ struct DockStrip: View {
 
     }
 
+    private var motion: Animation {
+        switch curve {
+        case "Spring": return .spring(duration:duration,bounce:bounce)
+        case "Linear": return .linear(duration:duration)
+        default: return .smooth(duration:duration)
+        }
+    }
+    private func displacement(_ box:CGRect,_ item:DockItem,_ initial:CGSize) -> CGSize {
+        guard magnetic, hovered == item.id, item.isDockIcon, let pointer, !reduceMotion, !store.arranging else { return initial }
+        return CGSize(width:initial.width + (pointer.x-box.midX)*0.12,height:initial.height + (pointer.y-box.midY)*0.12)
+    }
     private func activate(_ item: DockItem, fromKeyboard: Bool = false) {
         switch item.kind {
         case .application, .systemControl, .spacer: return
@@ -237,7 +288,7 @@ struct DockStrip: View {
     }
 
     @ViewBuilder private func detailContents(for item: DockItem) -> some View {
-        if item.kind == .widget {
+        if item.kind == .separator { GroupPanel(dock:dock,divider:item,store:store) } else if item.kind == .widget {
             VStack(alignment: .leading, spacing: 10) {
                 Text(item.name).font(.headline)
                 WidgetStackTile(item: item, size: dock.iconSize,
@@ -435,6 +486,8 @@ final class DockWindowManager {
     private var timer: Timer?
     private var fullscreenDisplays: Set<CGDirectDisplayID> = []
     private var nextFullscreenCheck: TimeInterval = 0
+    private var economy = DockExtras.saving
+    private var previousUpdate: TimeInterval = 0
     private var contextTimer: Timer?
     private var contextHiddenItems: [UUID: Set<UUID>] = [:]
     private var keyboardInstance: DockInstance?
@@ -503,13 +556,20 @@ final class DockWindowManager {
             }
         }
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateVisibility() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                if self.economy && now - self.previousUpdate < 0.04 { return }
+                self.previousUpdate = now
+                self.updateVisibility()
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         contextTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.economy = DockExtras.saving
                 let arrangingChanged = self.renderedArrangementMode != self.store.arranging &&
                     self.store.docks.contains { $0.enabled && ($0.recentAppCount > 0 || $0.showOpenApps == true) }
                 guard arrangingChanged || self.hiddenItems() != self.contextHiddenItems else { return }
@@ -533,6 +593,7 @@ final class DockWindowManager {
     }
 
     func reload() {
+        DockExtras.shared.hoveredFile = nil
         stopKeyboard()
         renderedArrangementMode = store.arranging
         pendingHide.values.forEach { $0.cancel() }
@@ -560,8 +621,9 @@ final class DockWindowManager {
         contextHiddenItems = hiddenItems()
         let running = store.docks.contains { $0.enabled && $0.showOpenApps == true } && !store.arranging
             ? RunningApplications.shared.dockItems : []
-        let active = store.docks.filter(\.enabled).compactMap { dock -> DockConfiguration? in
-            var displayed = dock
+        let scratch = [DockExtras.shared.scratch, DockExtras.shared.adaptiveDock].compactMap { $0 }
+        let active = (store.docks + scratch).filter(\.enabled).compactMap { dock -> DockConfiguration? in
+            var displayed = store.arranging ? dock : DockExtras.shared.displayed(dock)
             let hidden = contextHiddenItems[dock.id] ?? []
             displayed.items.removeAll { hidden.contains($0.id) }
             displayed = displayed.includingOpenApps(running)
@@ -655,6 +717,7 @@ final class DockWindowManager {
     }
 
     private func toggle(_ identifier: UInt32) {
+        if identifier == 1010, let path = DockExtras.shared.hoveredFile { DockExtras.preview(path); return }
         if identifier == 1003 { toggleKeyboard(); return }
         if identifier == 1002 { search?(); return }
         if identifier == 1000 { store.cycleProfile(); return }
@@ -797,7 +860,7 @@ final class DockWindowManager {
                 mouseButtonDown: pressed && !(dock.isMirror && draggingFiles))
             let screen = NSScreen.screens.indices.contains(instance.screenIndex) ? NSScreen.screens[instance.screenIndex] : nil
             let displayID = screen.flatMap(DockDisplays.displayID)
-            let suppressed = store.presentationMode || (displayID.map { fullscreen.contains($0) } ?? false)
+            let suppressed = DockExtras.shared.sharing || store.presentationMode || (displayID.map { fullscreen.contains($0) } ?? false)
             if suppressed {
                 if instance == keyboardInstance { stopKeyboard() }
                 if !presentation.openDetails.isEmpty { presentation.closeDetails() }

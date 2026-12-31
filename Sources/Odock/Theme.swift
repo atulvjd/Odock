@@ -167,7 +167,7 @@ struct DockHoverTracking: ViewModifier {
             let next: UUID?
             switch phase {
             case .active(let point): next = grid.icon(at: point); if next != nil { pointer?.wrappedValue = point }
-            case .ended: next = nil
+            case .ended: next = nil; pointer?.wrappedValue = nil
             }
             if next != hovered { hovered = next }
         }

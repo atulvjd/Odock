@@ -47,6 +47,7 @@ struct ApplicationDockItem: View {
     let presentation: DockPresentationState
     @ObservedObject private var running = RunningApplications.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("launchStyle") private var launchStyle = "Bounce"
     @ViewState private var launchCount = 0
     @AppStorage("OdockPreview") private var previews = false
     @ViewState private var windowsVisible = false
@@ -54,11 +55,15 @@ struct ApplicationDockItem: View {
     @ViewState private var failure: String?
     private var application: NSRunningApplication? { running.application(for: item.target) }
     var body: some View {
+        let launchStyle = self.launchStyle
         Button { activate(modifiers: NSEvent.modifierFlags) } label: {
             DockIconFace(item: item, dock: dock, hovered: hovered, scale: scale)
                 .keyframeAnimator(initialValue: 0.0, trigger: launchCount) { icon, lift in
-                    icon.offset(x: dock.edge == .left ? lift : dock.edge == .right ? -lift : 0,
-                                y: dock.edge == .top ? lift : dock.edge == .bottom ? -lift : 0)
+                    if launchStyle == "Pulse" { icon.scaleEffect(1 + lift * 0.025) }
+                    else if launchStyle == "Glow" { icon.shadow(color:Color.accentColor.opacity(lift/7),radius:lift) }
+                    else if launchStyle == "Ripple" { icon.overlay(Circle().stroke(Color.accentColor.opacity(lift/7),lineWidth:2).scaleEffect(1+lift/14)) }
+                    else { icon.offset(x: dock.edge == .left ? lift : dock.edge == .right ? -lift : 0,
+                                y: dock.edge == .top ? lift : dock.edge == .bottom ? -lift : 0) }
                 } keyframes: { _ in
                     CubicKeyframe(7, duration: 0.14)
                     CubicKeyframe(0, duration: 0.22)
@@ -85,7 +90,8 @@ struct ApplicationDockItem: View {
                 Button("Show windows…") { loadWindows(); windowsVisible = true }
                 Button("Bring to front") { application.activate(options: [.activateAllWindows]) }
                 Button(application.isHidden ? "Show app" : "Hide app") {
-                    if application.isHidden { application.unhide() } else { application.hide() }
+                    store.recordLaunch?(item)
+            if application.isHidden { application.unhide() } else { application.hide() }
                 }
                 Divider()
                 Button("Quit \(item.name)") { application.terminate() }
@@ -157,6 +163,7 @@ struct ApplicationDockItem: View {
             return
         }
         if let application {
+            store.recordLaunch?(item)
             if application.isHidden { application.unhide() }
             application.activate(options: [.activateAllWindows])
             if application.bundleIdentifier == "com.apple.finder" { store.run(item) }
