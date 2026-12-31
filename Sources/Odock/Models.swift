@@ -518,7 +518,15 @@ final class DockStore: ObservableObject {
         docks[dockIndex].items[itemIndex].categoryCollapsed = !(docks[dockIndex].items[itemIndex].categoryCollapsed ?? false)
     }
 
+    var commands: [String: () -> Void] = [:]
+    var presentItem: ((DockItem)->Void)?
+    var recordLaunch: ((DockItem)->Void)?
     func run(_ item: DockItem) {
+        if item.kind == .shortcut,let required = item.onlyInApp, NSWorkspace.shared.frontmostApplication?.bundleIdentifier != required {
+            error = "Switch to the shortcut’s target app first."
+            return
+        }
+        recordLaunch?(item)
         guard item.kind != .separator && item.kind != .widget && item.kind != .systemControl else { return }
         if item.kind == .spacer { return }
         if item.kind == .macShortcut {

@@ -94,8 +94,9 @@ struct DockCommandSearch: View {
         let context: String
         let item: DockItem
         let rank: Int
+        var action: String? = nil
 
-        var id: String { "\(profileID)/\(dockID)/\(item.id)" }
+        var id: String { action ?? "\(profileID)/\(dockID)/\(item.id)" }
         var opensSettings: Bool {
             item.kind == .widget || item.kind == .systemControl || item.kind == .smartFolder
         }
@@ -104,6 +105,7 @@ struct DockCommandSearch: View {
     @ObservedObject var store: DockStore
     var close: () -> Void
     var edit: () -> Void
+    var present: ((DockItem) -> Void)? = nil
     @ViewState private var query = ""
     @ViewState private var selection = 0
     @ViewState private var favoritesOnly = false
@@ -111,6 +113,14 @@ struct DockCommandSearch: View {
 
     private var results: [Match] {
         var matches: [Match] = []
+        if !favoritesOnly, let profile = store.activeProfileID {
+            for name in store.commands.keys.sorted() {
+                if let rank = DockSearchRank.score(query:query,name:name,metadata:"Command") {
+                    let item = DockItem(name:name,kind:.macShortcut,target:"")
+                    matches.append(Match(profileID:profile,dockID:profile,context:"Command",item:item,rank:query.isEmpty ? 10 : rank,action:name))
+                }
+            }
+        }
         for profile in store.profiles {
             let docks = profile.id == store.activeProfileID ? store.docks : profile.docks
             for dock in docks {
@@ -141,7 +151,7 @@ struct DockCommandSearch: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Find apps, folders, shortcuts, and widgets", text: $query)
+                TextField("Search commands, apps, files and widgets", text: $query)
                     .textFieldStyle(.plain).font(.system(size: 16)).focused($focused)
                     .onSubmit { if matches.indices.contains(selection) { activate(matches[selection]) } }
                     .onMoveCommand { direction in
@@ -183,7 +193,7 @@ struct DockCommandSearch: View {
                                         Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
                                     }
                                     if selection == index {
-                                        Image(systemName: match.opensSettings ? "gearshape" : "return")
+                                        Image(systemName: match.opensSettings ? "rectangle.on.rectangle" : "return")
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -229,6 +239,8 @@ struct DockCommandSearch: View {
 
     private func activate(_ match: Match) {
         close()
+        if let name = match.action { store.commands[name]?(); return }
+        if match.opensSettings, let present { present(match.item); return }
         if match.opensSettings {
             store.switchProfile(match.profileID)
             store.selectedID = match.dockID
