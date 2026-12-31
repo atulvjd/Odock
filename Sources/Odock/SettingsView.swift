@@ -114,6 +114,7 @@ struct SettingsView: View {
                         Button("Login Items settings") { login.openSettings() }
                     }
                 }.modifier(StudioCard())
+                Button("Open Odock Tools…") { store.commands["Open Tools"]?() }
                 WorkspaceOptions(store: store)
             }
             .toggleStyle(.switch)

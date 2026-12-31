@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var searchWindow: NSWindow?
+    private var itemWindow: NSWindow?
+    private var toolsWindow: NSWindow?
     private var updatesWindow: NSWindow?
     private var macDockMonitor: MacDockMonitor?
     private var automaticDocks: AutomaticDocks?
@@ -48,6 +50,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         LoginController.shared.enableInitially()
         WorkspaceRules.shared.start(store)
+        DockExtras.shared.start(store)
+        store.commands = [
+            "Palette": { [weak self] in self?.showSearch() },
+            "Open Tools": { [weak self] in self?.showTools() },
+            "Open Settings": { [weak self] in self?.showSettings() },
+            "Next profile": { [weak self] in self?.nextProfile() },
+            "Toggle presentation mode": { [weak self] in self?.togglePresentation() },
+            "Check for updates": { [weak self] in self?.showUpdates() },
+            "Save snapshot": { DockExtras.shared.checkpoint(force:true) },
+            "Toggle temporary dock": { DockExtras.shared.temporary() },
+            "Refresh automatic docks": { [weak self] in self?.store.refreshAutomatic?() },
+            "Restore workspace": { WorkspaceScene.restore() },
+            "Add files to shelf": { [weak self] in self?.addShelfFiles() }
+        ]
+        store.presentItem = { [weak self] item in self?.presentItem(item) }
         manager = DockWindowManager(store: store)
         manager.search = { [weak self] in self?.showSearch() }
         manager.settings = { [weak self] in self?.showSettings() }
@@ -69,7 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem?.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Odock")
         let menu = NSMenu()
         menu.addItem(withTitle: "Odock Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Search Docks (⌃⌥⌘Space)…", action: #selector(showSearch), keyEquivalent: "").target = self
+        menu.addItem(withTitle:"Odock Tools…", action:#selector(showTools),keyEquivalent:"t").target = self
+        menu.addItem(withTitle: "Command Palette (⌃⌥⌘Space)…", action: #selector(showSearch), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Navigate Dock (⌃⌥⌘D)", action: #selector(navigateDock), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Add Files to Drop Shelf…", action: #selector(addShelfFiles), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Connect Calendar for Dock Rules…", action: #selector(connectDockCalendar), keyEquivalent: "").target = self
@@ -100,6 +118,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AgendaStore.shared.connect(reminders: false)
     }
 
+    @objc func showTools() {
+        if toolsWindow == nil {
+            let w = NSWindow(contentRect:NSRect(x:0,y:0,width:820,height:590),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
+            w.title = "Odock Tools"
+            w.isReleasedWhenClosed = false
+            w.minSize = NSSize(width:710,height:490)
+            w.center()
+            toolsWindow = w
+        }
+        toolsWindow?.contentView = NSHostingView(rootView:ToolsHome(store:store))
+        NSApp.activate(ignoringOtherApps:true)
+        toolsWindow?.makeKeyAndOrderFront(nil)
+    }
+    private func presentItem(_ item:DockItem) {
+        let window = itemWindow ?? NSWindow(contentRect:NSRect(x:0,y:0,width:380,height:300),styleMask:[.titled,.closable],backing:.buffered,defer:false)
+        window.isReleasedWhenClosed = false
+        window.title = item.name
+        window.contentView = NSHostingView(rootView:PaletteItem(item:item))
+        if itemWindow == nil { window.center() }
+        itemWindow = window
+        NSApp.activate(ignoringOtherApps:true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
     @objc func showSearch() {
         if searchWindow?.isKeyWindow == true { return }
         let previousApp = NSWorkspace.shared.frontmostApplication
@@ -112,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         searchWindow?.contentView = NSHostingView(rootView: DockCommandSearch(store: store, close: { [weak self] in
             self?.searchWindow?.orderOut(nil)
             if previousApp?.bundleIdentifier != "com.odock.app" { previousApp?.activate(options: []) }
-        }, edit: { [weak self] in self?.showSettings() }))
+        }, edit: { [weak self] in self?.showSettings() }, present: { [weak self] in self?.presentItem($0) }))
         searchWindow?.center()
         NSApp.activate(ignoringOtherApps: true)
         searchWindow?.makeKeyAndOrderFront(nil)
@@ -154,6 +196,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        DeveloperState.shared.stop()
+        DockExtras.shared.checkpoint()
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showSettings(); return true }
 }
