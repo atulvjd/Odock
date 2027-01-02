@@ -10,6 +10,7 @@ final class LoginController: ObservableObject {
     private init() { refresh() }
 
     func refresh() {
+        message = nil
         enabled = SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval
         if SMAppService.mainApp.status == .requiresApproval {
             message = "Approve Odock in System Settings → General → Login Items."
@@ -22,7 +23,7 @@ final class LoginController: ObservableObject {
             else { try SMAppService.mainApp.unregister() }
             UserDefaults.standard.set(true, forKey: "loginPreferenceConfigured")
             message = nil
-        } catch { message = "Login item: \(error.localizedDescription)" }
+        } catch { refresh(); message = "Login item: \(error.localizedDescription)"; return }
         refresh()
     }
 
