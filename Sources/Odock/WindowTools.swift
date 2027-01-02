@@ -59,20 +59,27 @@ struct WindowTiles: View {
 
 struct LiveWindows: View {
     let pid: pid_t
+    @ViewState private var peek:CGWindowID?
+    @AppStorage("extra.peek") var enlarge = false
     @ViewState private var frames: [CGWindowID: CGImage] = [:]
     @ViewState private var titles: [CGWindowID: String] = [:]
     var body: some View {
+        VStack {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack {
                 ForEach(frames.keys.sorted(), id: \.self) { key in
                     if let image = frames[key] {
                         Image(decorative: image, scale: 1).resizable().scaledToFit()
                             .frame(width: 195,height: 118).clipShape(RoundedRectangle(cornerRadius: 8))
+                            .onHover { inside in if enlarge { peek = inside ? key : nil } }
+                            .overlay(alignment:.center) { if peek == key { RoundedRectangle(cornerRadius:8).stroke(Color.accentColor,lineWidth:2).allowsHitTesting(false) } }
                             .help(titles[key] ?? "")
                     }
                 }
             }
         }.frame(height: frames.isEmpty ? 0 : 122)
+        if enlarge,let peek,let image = frames[peek] { Image(decorative:image,scale:1).resizable().scaledToFit().frame(width:278,height:180) }
+        }
         .task(id: pid) {
             guard CGPreflightScreenCaptureAccess() else { return }
             while !Task.isCancelled {
@@ -82,8 +89,8 @@ struct LiveWindows: View {
                     for window in content.windows.filter({ $0.owningApplication?.processID == pid && $0.windowLayer == 0 && $0.frame.width > 60 && $0.frame.height > 40 }).prefix(6) {
                         try Task.checkCancellation()
                         let cfg = SCStreamConfiguration()
-                        cfg.width = 390
-                        cfg.height = min(700,max(1,Int(390 * window.frame.height / window.frame.width)))
+                        cfg.width = enlarge ? 700 : 390
+                        cfg.height = min(700,max(1,Int(CGFloat(cfg.width) * window.frame.height / window.frame.width)))
                         cfg.showsCursor = false
                         if let image = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: cfg) {
                             images[window.windowID] = image

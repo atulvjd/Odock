@@ -49,6 +49,7 @@ struct ApplicationDockItem: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("launchStyle") private var launchStyle = "Bounce"
     @ViewState private var launchCount = 0
+    @AppStorage("extra.peek") var peek = false
     @AppStorage("OdockPreview") private var previews = false
     @ViewState private var windowsVisible = false
     @ViewState private var windows: [ApplicationWindow] = []
@@ -98,7 +99,7 @@ struct ApplicationDockItem: View {
             } else { Button("Open \(item.name)") { store.run(item) } }
         }
         .task(id: hovered) {
-            guard hovered, previews, !store.arranging, application != nil, !windowsVisible,
+            guard hovered, previews || peek, !store.arranging, application != nil, !windowsVisible,
                   CGPreflightScreenCaptureAccess() || AXIsProcessTrusted() else { return }
             do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
             guard !Task.isCancelled, presentation.revealed else { return }
@@ -109,7 +110,7 @@ struct ApplicationDockItem: View {
         .popover(isPresented: $windowsVisible) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack { Text("\(item.name) windows").font(.headline); Spacer(); Button { loadWindows() } label: { Image(systemName: "arrow.clockwise") } }
-                if previews, let application { LiveWindows(pid: application.processIdentifier) }
+                if previews || peek, let application { LiveWindows(pid: application.processIdentifier) }
                 if let failure {
                     Text(failure).font(.caption).foregroundStyle(.secondary)
                     Button("Accessibility settings…") {
@@ -154,6 +155,7 @@ struct ApplicationDockItem: View {
         .onDisappear { windowsVisible = false; presentation.setDetail(false, for: item.id) }
     }
     private func activate(modifiers: NSEvent.ModifierFlags = []) {
+        Feature.sound("Tink")
         if modifiers.contains(.command) {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.target)])
             return
