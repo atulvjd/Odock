@@ -93,6 +93,10 @@ struct NotesPanel: View {
 }
 
 struct ClipboardPanel: View {
+    @AppStorage("clipTTL") private var minutes=0
+    @ViewState private var collection="All"
+    @ViewState private var snippet=""
+    let collections=["Snippets","Work","Personal"]
     @ObservedObject private var store = ProductivityStore.shared
     @ViewState private var search = ""
     @ViewState private var copiedID: UUID?
@@ -106,10 +110,23 @@ struct ClipboardPanel: View {
             Toggle("Include PNG images up to 2 MB", isOn: $store.captureImages)
             Text("50 clips in memory, including up to 10 images. Unmarked sensitive content may be captured. Clearing also removes pins.")
                 .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Picker("Expire unpinned",selection:$minutes) {
+                    ForEach([0,5,30,60,1440],id:\.self){Text($0==0 ? "Never":"\($0) min").tag($0)}
+                }.onChange(of:minutes){store.expire(minutes:minutes)}
+                Picker("View",selection:$collection){ForEach(["All"]+collections,id:\.self){Text($0)}}
+            }
+            HStack {
+                TextField("New session snippet",text:$snippet)
+                Button("Pin"){
+                    store.record(snippet)
+                    if let clip=store.history.first(where:{$0.text==snippet && $0.png==nil}) {store.collect(clip.id,"Snippets");snippet="";collection="Snippets"}
+                }.disabled(snippet.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+            }
             TextField("Search copied text", text: $search).textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(store.history.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) }) { entry in
+                    ForEach(store.history.filter { (collection=="All" || $0.collection==collection) && (search.isEmpty || $0.text.localizedCaseInsensitiveContains(search)) }) { entry in
                         HStack(alignment: .top) {
                             Button {
                                 if store.reuse(entry) { copiedID = entry.id }
@@ -133,6 +150,7 @@ struct ClipboardPanel: View {
                                     }
                                 } label: { Image(systemName:"textformat") }.menuStyle(.borderlessButton).fixedSize()
                             }
+                            Menu { ForEach(collections,id:\.self){ name in Button(name){store.collect(entry.id,name)} } } label:{ Image(systemName:"folder") }.menuStyle(.borderlessButton).fixedSize()
                             Button { store.pin(entry.id) } label: {
                                 Image(systemName: entry.pinned ? "pin.fill" : "pin")
                             }.buttonStyle(.borderless).help(entry.pinned ? "Unpin" : "Pin")

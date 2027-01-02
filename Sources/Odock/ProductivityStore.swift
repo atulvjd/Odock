@@ -15,6 +15,7 @@ struct ClipboardEntry: Identifiable, Equatable {
     var png: Data?
     var pinned = false
     var uses = 0
+    var collection = ""
 }
 
 @MainActor
@@ -70,6 +71,17 @@ final class ProductivityStore: ObservableObject {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
+    func expire(minutes:Int,now:Date=Date()) {
+        guard minutes>0,history.contains(where:{!$0.pinned && now.timeIntervalSince($0.date)>=Double(minutes)*60}) else{return}
+        history.removeAll{!$0.pinned && now.timeIntervalSince($0.date)>=Double(minutes)*60}
+    }
+    func collect(_ id:UUID,_ title:String){
+        guard let index=history.firstIndex(where:{$0.id==id}) else{return}
+        var value=history.remove(at:index)
+        value.pinned=true
+        value.collection=title
+        history.insert(value,at:0)
+    }
     private func poll() {
         let board = NSPasteboard.general
         guard monitoring, board.changeCount != changeCount else { return }
@@ -103,6 +115,7 @@ final class ProductivityStore: ObservableObject {
         guard let i = history.firstIndex(where: { $0.id == id }) else { return }
         var entry = history.remove(at: i)
         entry.pinned.toggle()
+        if !entry.pinned {entry.collection=""}
         history.insert(entry, at: entry.pinned ? 0 : history.prefix(while: { $0.pinned }).count)
     }
     func reuse(_ entry: ClipboardEntry) -> Bool {
