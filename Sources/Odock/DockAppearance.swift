@@ -31,6 +31,9 @@ extension DockAppearance {
 
 struct DockSurface: View {
     @AppStorage("OdockWallpaper") private var adapt = false
+    @AppStorage("extra.optics") var optics = false
+    @AppStorage("extra.shadow") var shadow = false
+    @ViewState private var luminance = 0.5
     @ViewState private var wallpaper: Color?
     let dock: DockConfiguration
     @Environment(\.colorScheme) private var colorScheme
@@ -39,9 +42,15 @@ struct DockSurface: View {
     @ViewState private var systemAccent = NSColor.controlAccentColor
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: dock.cornerRadius, style: .continuous) }
     var body: some View {
-        surface.task(id: adapt && !reduceTransparency) {
+        surface.overlay {
+            if optics && !reduceTransparency {
+                shape.strokeBorder(LinearGradient(colors:[.white.opacity(0.48),.white.opacity(0.04),.black.opacity(0.15),.white.opacity(0.22)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1)
+                    .background(shape.fill((luminance>0.6 ? Color.black : Color.white).opacity(0.065))).allowsHitTesting(false)
+            }
+        }.shadow(color:shadow ? Color.black.opacity(0.12 + 0.26*luminance) : .clear,radius:5,x:dock.edge == .left ? 2 : dock.edge == .right ? -2 : 0,y:dock.edge == .bottom ? -2 : 2)
+        .task(id: "\(adapt)-\(shadow)-\(optics)-\(reduceTransparency)") {
             wallpaper = nil
-            guard adapt, !reduceTransparency else { return }
+            guard adapt || shadow || optics, !reduceTransparency else { return }
             var last: URL?
             while !Task.isCancelled {
                 let url = NSScreen.screens.first.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }
@@ -62,6 +71,8 @@ struct DockSurface: View {
                         return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 3))
                     }.value
                     guard !Task.isCancelled else { return }
+                    if let rgb { luminance = (Double(rgb[0])*0.21+Double(rgb[1])*0.72+Double(rgb[2])*0.07)/255 }
+                    guard adapt else {continue}
                     wallpaper = rgb.map { Color(red: Double($0[0])/255, green: Double($0[1])/255, blue: Double($0[2])/255) }
                 }
                 try? await Task.sleep(for: .seconds(60))

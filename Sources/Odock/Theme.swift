@@ -133,6 +133,7 @@ struct DockIconFace: View {
 }
 
 struct DockHoverScale: ViewModifier {
+    @AppStorage("extra.physics") var physics = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let scale: CGFloat
     let edge: Edge
@@ -153,7 +154,7 @@ struct DockHoverScale: ViewModifier {
     func body(content: Content) -> some View {
         content.scaleEffect(reduceMotion ? 1 : min(scale, 1 + 2 * (inset + 8) / max(size, 1)), anchor: anchor)
             .shadow(color: .black.opacity(scale > 1 && !reduceMotion ? 0.24 : 0), radius: 4, y: 2)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: scale)
+            .animation(reduceMotion ? nil : (physics ? .interactiveSpring(response:0.22,dampingFraction:0.79) : .smooth(duration:0.18)), value: scale)
     }
 }
 
