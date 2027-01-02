@@ -17,23 +17,25 @@ extension DockStore {
         return try encoder.encode(DockBackup(configuration: ProfileConfiguration(profiles: snapshot, activeID: active, hideFullscreen: hideFullscreen)))
     }
     func importBackup(_ data: Data) throws {
+        guard !layoutLocked else { throw CocoaError(.fileWriteNoPermission) }
         let backup = try JSONDecoder().decode(DockBackup.self, from: data)
         let config = backup.configuration
-        guard backup.version == 1, !config.profiles.isEmpty,
-              Set(config.profiles.map(\.id)).count == config.profiles.count,
-              config.profiles.contains(where: { $0.id == config.activeID }) else { throw CocoaError(.fileReadCorruptFile) }
-        for profile in config.profiles {
-            guard Set(profile.docks.map(\.id)).count == profile.docks.count else { throw CocoaError(.fileReadCorruptFile) }
-            for dock in profile.docks {
-                guard (0...12).contains(dock.gridColumns), (0...12).contains(dock.gridRows),
-                      (16...160).contains(dock.iconSize), (0...100).contains(dock.itemGap),
-                      Set(dock.items.map(\.id)).count == dock.items.count else { throw CocoaError(.fileReadCorruptFile) }
-            }
-        }
+        try LayoutValidation.check(config)
+        guard backup.version == 1 else { throw CocoaError(.fileReadCorruptFile) }
         // Preserve the current setup before replacing it.
         let recovery = location.deletingLastPathComponent().appendingPathComponent("before-import-\(UUID().uuidString).json")
         try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try backupData().write(to: recovery, options: .atomic)
+        if safeMode {
+            let folder = recovery.deletingPathExtension()
+            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+            for file in [location,location.deletingLastPathComponent().appendingPathComponent("profiles.json")] where FileManager.default.fileExists(atPath:file.path) {
+                try FileManager.default.copyItem(at:file,to:folder.appendingPathComponent(file.lastPathComponent))
+            }
+            safeMode = false
+        } else {
+            try backupData().write(to: recovery, options: .atomic)
+            previousImport = recovery
+        }
         profilesReady = false
         profiles = config.profiles
         activeProfileID = config.activeID

@@ -19,6 +19,7 @@ extension DockStore {
         if FileManager.default.fileExists(atPath: url.path) {
             do {
                 let saved = try JSONDecoder().decode(ProfileConfiguration.self, from: Data(contentsOf: url))
+                try LayoutValidation.check(saved)
                 profiles = saved.profiles
                 activeProfileID = saved.activeID
                 hideFullscreen = saved.hideFullscreen
@@ -31,7 +32,7 @@ extension DockStore {
         profilesReady = true
     }
     func saveProfiles() {
-        guard profilesReady, let id = activeProfileID else { return }
+        guard !safeMode,profilesReady, let id = activeProfileID else { return }
         if let index = profiles.firstIndex(where: { $0.id == id }) { profiles[index].docks = docks }
         do {
             let data = try JSONEncoder().encode(ProfileConfiguration(profiles: profiles, activeID: id, hideFullscreen: hideFullscreen))
@@ -39,7 +40,7 @@ extension DockStore {
         } catch { self.error = "Could not save profiles: \(error.localizedDescription)" }
     }
     func switchProfile(_ id: UUID) {
-        guard id != activeProfileID, let next = profiles.first(where: { $0.id == id }) else { return }
+        guard !layoutLocked,!safeMode,id != activeProfileID, let next = profiles.first(where: { $0.id == id }) else { return }
         saveProfiles()
         activeProfileID = id
         arranging = false

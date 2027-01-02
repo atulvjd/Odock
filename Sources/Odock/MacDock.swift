@@ -207,7 +207,7 @@ final class MacDockMonitor {
     init(store: DockStore) {
         Timer.publish(every: 15, tolerance: 2, on: .main, in: .default).autoconnect()
             .sink { [weak store] _ in store?.refreshMacDock() }.store(in: &observers)
-        store.$docks.map { $0.filter { $0.enabled && $0.isMirror }.map(\.id) }
+        store.$savedDocks.map { $0.filter { $0.enabled && $0.isMirror }.map(\.id) }
             .removeDuplicates().receive(on: DispatchQueue.main)
             .sink { [weak store] _ in store?.refreshMacDock() }.store(in: &observers)
         store.$activeProfileID.dropFirst().receive(on: DispatchQueue.main)

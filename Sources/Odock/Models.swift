@@ -386,14 +386,28 @@ enum DockDisplays {
 
 @MainActor
 final class DockStore: ObservableObject {
-    @Published var docks: [DockConfiguration] = [] { didSet {
-        if !loading && !restoringHistory && oldValue != docks {
+    @Published var previousImport: URL?
+    @Published var layoutLocked = false
+    @Published var safeMode = false
+    private var refreshingSuggestions = false
+    @Published private(set) var savedDocks: [DockConfiguration] = []
+    var docks: [DockConfiguration] {
+        get { savedDocks }
+        set {
+        let oldValue = savedDocks
+        if !loading && (safeMode || (layoutLocked && !refreshingSuggestions) || !LayoutValidation.valid(newValue)) {
+            error = safeMode ? "Safe mode protects your saved docks." : layoutLocked ? "Unlock the layout in Tools → Protection before editing." : "Invalid dock dimensions or duplicate item IDs."
+            return
+        }
+        if !loading && !restoringHistory && oldValue != newValue {
             undoStack.append(oldValue)
             if undoStack.count > 50 { undoStack.removeFirst() }
             redoStack.removeAll()
         }
+        savedDocks = newValue
         save()
-    } }
+        }
+    }
     @Published private(set) var undoStack: [[DockConfiguration]] = []
     @Published private(set) var redoStack: [[DockConfiguration]] = []
     private var restoringHistory = false
@@ -408,14 +422,16 @@ final class DockStore: ObservableObject {
         }
         guard updated != docks else { return }
         restoringHistory = true
+        refreshingSuggestions = true
         docks = updated
+        refreshingSuggestions = false
         restoringHistory = false
     }
     @Published var macDockStatus = ""
     private var checkingMacDock = false
 
     func refreshMacDock() {
-        guard !checkingMacDock, docks.contains(where: { $0.enabled && $0.isMirror }),
+        guard !layoutLocked,!safeMode,!checkingMacDock, docks.contains(where: { $0.enabled && $0.isMirror }),
               !arranging, draggingItemID == nil else { return }
         checkingMacDock = true
         let profile = activeProfileID
@@ -447,12 +463,12 @@ final class DockStore: ObservableObject {
 
     func clearHistory() { undoStack = []; redoStack = [] }
     func undoLayout() {
-        guard let previous = undoStack.popLast() else { return }
+        guard !layoutLocked,!safeMode,let previous = undoStack.popLast() else { return }
         redoStack.append(docks); restoringHistory = true; docks = previous; restoringHistory = false
         if !docks.contains(where: { $0.id == selectedID }) { selectedID = docks.first?.id }
     }
     func redoLayout() {
-        guard let next = redoStack.popLast() else { return }
+        guard !layoutLocked,!safeMode,let next = redoStack.popLast() else { return }
         undoStack.append(docks); restoringHistory = true; docks = next; restoringHistory = false
         if !docks.contains(where: { $0.id == selectedID }) { selectedID = docks.first?.id }
     }
@@ -486,12 +502,14 @@ final class DockStore: ObservableObject {
             ])]
         }
         loadProfiles()
+        layoutLocked = FileManager.default.fileExists(atPath:safetyFolder.appendingPathComponent("locked").path)
+        if error != nil || !LayoutValidation.valid(docks) { safeMode = true; docks = [] }
         selectedID = docks.first?.id
         loading = false
     }
 
     private func save() {
-        guard !loading else { return }
+        guard !loading,!safeMode else { return }
         do {
             try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(docks).write(to: location, options: .atomic)
@@ -501,6 +519,7 @@ final class DockStore: ObservableObject {
     }
 
     func addDock() {
+        guard !layoutLocked,!safeMode else {error="Unlock or recover your layout in Tools → Protection.";return}
         let edge = Edge.allCases.first { edge in !docks.contains { $0.edge == edge } } ?? .right
         let dock = DockConfiguration(name: "\(edge.title) dock", edge: edge)
         docks.append(dock)
@@ -508,6 +527,7 @@ final class DockStore: ObservableObject {
     }
 
     func removeDock(_ id: UUID) {
+        guard !layoutLocked,!safeMode else {return}
         docks.removeAll { $0.id == id }
         selectedID = docks.first?.id
     }

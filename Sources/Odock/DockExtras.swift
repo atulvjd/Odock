@@ -40,7 +40,7 @@ import UniformTypeIdentifiers
   }
   func start(_ store: DockStore) {
     self.store = store
-    store.$docks.dropFirst().debounce(for: .seconds(2), scheduler: RunLoop.main).sink {
+    store.$savedDocks.dropFirst().debounce(for: .seconds(2), scheduler: RunLoop.main).sink {
       [weak self] _ in
       self?.checkpoint()
     }.store(in: &subscriptions)
@@ -88,7 +88,7 @@ import UniformTypeIdentifiers
     pull()
   }
   func pull() {
-    guard let store, let path = defaults.string(forKey: "cloudSource"), path.hasPrefix("/"),
+    guard let store, !store.layoutLocked, !store.safeMode, let path = defaults.string(forKey: "cloudSource"), path.hasPrefix("/"),
       !defaults.bool(forKey: "cloudWrite"), !store.arranging, store.draggingItemID == nil,
       NSApp?.modalWindow == nil, NSApp?.windows.contains(where: { $0.attachedSheet != nil }) != true
     else { return }

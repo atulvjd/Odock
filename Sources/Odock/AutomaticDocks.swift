@@ -170,7 +170,7 @@ final class AutomaticDocks {
                 counts[self.today, default: [:]][path, default: 0] += 1
                 UserDefaults.standard.set(counts, forKey: self.usageKey)
             }.store(in: &observers)
-        store.$docks.map { docks in docks.compactMap(\.activeSource) }
+        store.$savedDocks.map { docks in docks.compactMap(\.activeSource) }
             .removeDuplicates().dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }.store(in: &observers)
         store.$activeProfileID.dropFirst().receive(on: DispatchQueue.main)
