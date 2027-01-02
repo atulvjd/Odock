@@ -6,11 +6,11 @@ struct ToolsHome: View {
   @ObservedObject var extra = DockExtras.shared
   @ViewState private var section: String? = "Workspace"
   private let sections = [
-    "Workspace", "Designer", "Motion & icons", "Intelligence", "System", "Developer", "Recovery",
+    "Workspace", "Designer", "Motion & icons", "Intelligence", "System", "Developer", "Recovery", "Protection", "Refinements", "Dashboard", "Integrations",
   ]
   private let symbols = [
     "rectangle.3.group", "square.grid.3x3", "wand.and.stars", "sparkles", "waveform.path.ecg",
-    "terminal", "clock.arrow.circlepath",
+    "terminal", "clock.arrow.circlepath","lock.shield","slider.horizontal.3","rectangle.3.group.bubble","puzzlepiece.extension",
   ]
   var body: some View {
     HStack(spacing: 0) {
@@ -18,7 +18,7 @@ struct ToolsHome: View {
         ForEach(sections.indices, id: \.self) { i in
           Label(sections[i], systemImage: symbols[i]).padding(.vertical, 6).tag(sections[i])
         }
-      }.listStyle(.sidebar).frame(width: 192)
+      }.onAppear { if store.safeMode { section = "Protection" } }.listStyle(.sidebar).frame(width: 192)
       Divider()
       VStack(alignment: .leading, spacing: 0) {
         HStack {
@@ -27,7 +27,11 @@ struct ToolsHome: View {
           Button("Command Palette  ⌃⌥⌘Space") { store.commands["Palette"]?() }
         }.padding(22)
         Form {
-          switch section {
+          if store.safeMode { Protection(store:store) } else { switch section {
+          case "Protection": Protection(store:store)
+          case "Refinements": Refinements()
+          case "Dashboard": Dashboard()
+          case "Integrations": Integrations()
           case "Designer": Designer(store: store)
           case "Motion & icons": MotionOptions()
           case "Intelligence": SmartOptions(store: store)
@@ -35,7 +39,7 @@ struct ToolsHome: View {
           case "Developer": DeveloperTools()
           case "Recovery": RecoveryOptions(store: store)
           default: WorkspacePage(store: store)
-          }
+          } }
         }.formStyle(.grouped)
         if !extra.status.isEmpty {
           HStack {

@@ -54,6 +54,7 @@ struct ResourceReading: Identifiable {
   let id = Date()
   var busy: UInt64 = 0
   var ticks: UInt64 = 0
+  var received: UInt64 = 0
   var bytes: UInt64 = 0
   var cpu: Double = 0
   var memory: Double = 0
@@ -96,6 +97,7 @@ struct ResourceReading: Identifiable {
           String(cString: info.ifa_name).hasPrefix("en"), let raw = info.ifa_data
         else { continue }
         let net = raw.assumingMemoryBound(to: if_data.self).pointee
+        received += UInt64(net.ifi_ibytes)
         bytes += UInt64(net.ifi_ibytes) + UInt64(net.ifi_obytes)
       }
     }
