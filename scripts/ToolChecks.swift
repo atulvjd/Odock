@@ -13,6 +13,15 @@ struct ToolChecks {
     let store = DockStore(location: dir.appendingPathComponent("configuration.json"))
     let tools = DockExtras(defaults: defaults)
     tools.store = store
+    let artifact = dir.appendingPathComponent("test.dmg")
+    let asset = GitHubUpdate.Asset(name:"Odock.dmg",browser_download_url:URL(string:"https://github.com/atulvjd/Odock/releases/download/v1.41.0/Odock.dmg")!,size:3,digest:"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+    try Data("abc".utf8).write(to:artifact)
+    precondition(asset.allowed(for:"v1.41.0") && !asset.allowed(for:"v1.42.0"))
+    try asset.verify(artifact)
+    try Data("abd".utf8).write(to:artifact)
+    do {try asset.verify(artifact);preconditionFailure("Modified download accepted")} catch {}
+    precondition(!UpdateChecker.isNewer("v99..0.0",than:"1.0.0"))
     let original = store.docks
     tools.checkpoint()
     precondition(tools.snapshots.isEmpty)
@@ -36,8 +45,12 @@ struct ToolChecks {
     store.addDock()
     let changed = try store.backupData()
     try changed.write(to: dir.appendingPathComponent("Odock-test.json"))
-    tools.pull()
-    precondition(defaults.string(forKey: "cloudSource") == nil)
+    store.addDock()
+    let edited = store.docks
+    let restarted = DockExtras(defaults:defaults)
+    restarted.store = store
+    restarted.pull()
+    precondition(store.docks == edited && defaults.string(forKey: "cloudSource") == nil)
     var dock = DockConfiguration(name: "Web", edge: .left)
     dock.automaticSource = .brave
     dock.items = [

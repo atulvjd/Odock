@@ -1,5 +1,6 @@
 import Carbon
 import Combine
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -80,7 +81,11 @@ import UniformTypeIdentifiers
     recent.insert(item, at: 0)
     recent = Array(recent.prefix(20))
   }
+  private func fingerprint(_ data: Data) -> Data { Data(SHA256.hash(data:data)) }
+
   func follow(_ url: URL) {
+    defaults.removeObject(forKey:"syncLocalDigest")
+    defaults.removeObject(forKey:"syncRemoteDigest")
     defaults.set(false, forKey: "cloudWrite")
     defaults.set(url.path, forKey: "cloudSource")
     lastRemote = nil
@@ -103,15 +108,15 @@ import UniformTypeIdentifiers
       let data = try Data(contentsOf: file)
       guard data != lastRemote else { return }
       let local = try store.backupData()
-      let localChanged = lastLocal.map { $0 != local } ?? false
-      let savedDate = defaults.object(forKey: "remoteModified") as? Date
-      let modified = try file.resourceValues(forKeys: [.contentModificationDateKey])
-        .contentModificationDate
-      if lastLocal == nil && modified == savedDate {
-        lastLocal = local
-        lastRemote = data
+      // Compare both copies across restarts. Timestamps alone miss concurrent edits.
+      let remoteDigest = fingerprint(data)
+      let localDigest = fingerprint(local)
+      let baseline = lastLocal.map(fingerprint) ?? defaults.data(forKey:"syncLocalDigest")
+      if defaults.data(forKey:"syncRemoteDigest") == remoteDigest {
+        lastRemote=data
         return
       }
+      let localChanged = local != data && baseline != localDigest
       if localChanged {
         defaults.removeObject(forKey: "cloudSource")
         status = "Sync paused to protect local changes. Review the remote copy in Recovery."
@@ -120,7 +125,8 @@ import UniformTypeIdentifiers
       if data != local { try store.importBackup(data) }
       lastLocal = try store.backupData()
       lastRemote = data
-      defaults.set(modified, forKey: "remoteModified")
+      defaults.set(remoteDigest,forKey:"syncRemoteDigest")
+      defaults.set(lastLocal.map(fingerprint),forKey:"syncLocalDigest")
       status = "Synced from " + file.lastPathComponent
     } catch { status = "Sync unavailable. " + error.localizedDescription }
   }
