@@ -15,7 +15,9 @@ struct GitHubUpdate: Decodable {
 @MainActor
 final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
+    var preflight: (() throws -> Void)?
     @Published var checking = false
+    @Published var fraction = 0.0
     @Published var downloading = false
     @Published var message = "Check GitHub for a newer version."
     @Published var release: GitHubUpdate?
@@ -54,18 +56,22 @@ final class UpdateChecker: ObservableObject {
         }
     }
     func download() {
+        do { try preflight?() } catch { message = "Check your layout in Protection before updating. " + error.localizedDescription; return }
         guard available, !downloading, let release,
               let asset = release.assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") }),
               asset.browser_download_url.scheme == "https", asset.browser_download_url.host == "github.com",
               asset.browser_download_url.path.hasPrefix("/atulvjd/Odock/releases/download/") else {
             message = "No compatible DMG is attached to this release."; return
         }
+        fraction = 0
         downloading = true
         message = "Downloading \(asset.name)…"
         Task {
             defer { downloading = false }
             do {
-                let (temporary, response) = try await URLSession.shared.download(from: asset.browser_download_url)
+                let (temporary,response) = try await URLSession.shared.download(from:asset.browser_download_url,delegate:DownloadMeter { amount in
+                    Task { @MainActor in self.fraction=amount }
+                })
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
                 let size = (try FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber)?.intValue
                 guard size == asset.size else { throw URLError(.cannotDecodeContentData) }
@@ -76,6 +82,7 @@ final class UpdateChecker: ObservableObject {
                     destination = downloads.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(safeName)")
                 }
                 try FileManager.default.moveItem(at: temporary, to: destination)
+                fraction = 1
                 downloadedURL = destination
                 message = "Downloaded. Open the DMG, quit Odock, then drag the new app into Applications."
             } catch { message = "Download failed: \(error.localizedDescription)" }
@@ -90,7 +97,7 @@ struct UpdatesPanel: View {
             Label("Odock Updates", systemImage: "arrow.down.circle").font(.title2.bold())
             Text("Installed version \(updater.currentVersion)").foregroundStyle(.secondary)
             Text(updater.message).textSelection(.enabled)
-            if updater.checking || updater.downloading { ProgressView().controlSize(.small) }
+            if updater.downloading { ProgressView(value:updater.fraction) } else if updater.checking { ProgressView().controlSize(.small) }
             HStack {
                 Button("Check for updates") { updater.check() }.disabled(updater.checking || updater.downloading)
                 if updater.available {
@@ -106,5 +113,14 @@ struct UpdatesPanel: View {
             }
             Text("Updates download from atulvjd/Odock on GitHub. Installation is manual; your saved configuration is kept separately from the app.").font(.caption).foregroundStyle(.secondary)
         }.padding(24).frame(width: 440).preferredColorScheme(.dark)
+    }
+}
+
+private final class DownloadMeter:NSObject,URLSessionDownloadDelegate,@unchecked Sendable {
+    let progress:@Sendable(Double)->Void
+    init(_ progress:@escaping @Sendable(Double)->Void){ self.progress=progress }
+    func urlSession(_ session:URLSession, downloadTask:URLSessionDownloadTask,didFinishDownloadingTo location:URL){}
+    func urlSession(_ session:URLSession, downloadTask:URLSessionDownloadTask,didWriteData bytesWritten:Int64,totalBytesWritten:Int64,totalBytesExpectedToWrite:Int64) {
+        if totalBytesExpectedToWrite>0 {progress(min(1,Double(totalBytesWritten)/Double(totalBytesExpectedToWrite)))}
     }
 }
