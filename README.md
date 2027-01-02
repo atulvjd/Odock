@@ -54,6 +54,8 @@ Odock reads local Dock preferences without changing or restarting Apple’s Dock
 
 ## Build and run
 
+See the [release checklist and signing instructions](docs/release.md) for testing, notarization, installer verification and privacy settings.
+
 ```sh
 bash scripts/build-app.sh
 open dist/Odock.app
