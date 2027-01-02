@@ -130,14 +130,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showTools() {
         if toolsWindow == nil {
-            let w = NSWindow(contentRect:NSRect(x:0,y:0,width:820,height:590),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
+            let w = NSWindow(contentRect:NSRect(x:0,y:0,width:920,height:690),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
             w.title = "Odock Tools"
             w.isReleasedWhenClosed = false
             w.minSize = NSSize(width:710,height:490)
             w.center()
+            w.setFrameAutosaveName("OdockTools")
             toolsWindow = w
         }
-        toolsWindow?.contentView = NSHostingView(rootView:ToolsHome(store:store))
+        if toolsWindow?.isVisible != true { toolsWindow?.contentView = NSHostingView(rootView:ToolsHome(store:store)) }
         NSApp.activate(ignoringOtherApps:true)
         toolsWindow?.makeKeyAndOrderFront(nil)
     }
@@ -153,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showSearch() {
+        guard !store.safeMode else { showTools(); return }
         if searchWindow?.isKeyWindow == true { return }
         let previousApp = NSWorkspace.shared.frontmostApplication
         if searchWindow == nil {
@@ -189,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func togglePresentation() { store.presentationMode.toggle() }
 
     @objc func showSettings() {
+        guard !store.safeMode else { showTools(); return }
         if settingsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             window.title = "Odock Studio"

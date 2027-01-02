@@ -5,6 +5,7 @@ struct SettingsView: View {
     @ObservedObject var store: DockStore
     var openSearch: () -> Void = {}
     @ObservedObject private var login = LoginController.shared
+    @AppStorage("privateIcons") private var privateIcons=false
     @ViewState private var editingItem: DockItem? = nil
     @ViewState private var confirmDelete = false
     @ViewState private var gallery = false
@@ -25,7 +26,18 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             Rectangle().fill(DockTheme.border).frame(width: 1)
-            if let index = selectedIndex {
+            if store.safeMode || store.layoutLocked {
+                ContentUnavailableView {
+                    Label(store.safeMode ? "Safe mode" : "Layout locked",systemImage:"lock.shield")
+                } description: {
+                    Text(store.safeMode ? "Use Protection to check your saved layout or recover a working copy." : "Your docks are protected from edits. Automatic suggestions can still refresh.")
+                } actions: {
+                    Button("Open Protection") {
+                        UserDefaults.standard.set("Protection",forKey:"ToolsSection")
+                        store.commands["Open Tools"]?()
+                    }.buttonStyle(.borderedProminent)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            } else if let index = selectedIndex {
                 if store.docks[index].isMirror {
                     MacDockStudio(store: store, existing: store.docks[index]) { section = "Items" }
                         .id(store.docks[index].id)
@@ -45,7 +57,7 @@ struct SettingsView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let id = store.selectedID else { return false }
+            guard !store.safeMode,!store.layoutLocked,let id = store.selectedID else { return false }
             store.insertDropped(urls, into: id)
             return !urls.isEmpty
         }
@@ -108,6 +120,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }.modifier(StudioCard())
                 VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Use local placeholders instead of requesting website icons",isOn:$privateIcons)
                     Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.setEnabled($0) }))
                     if let message = login.message {
                         Text(message).font(.caption)
@@ -158,6 +171,7 @@ struct SettingsView: View {
             )) {
                 ForEach(store.profiles) { profile in Text(profile.name).tag(Optional(profile.id)) }
             }
+            .disabled(store.layoutLocked || store.safeMode)
             .padding(.bottom, 22)
 
             HStack {
@@ -172,7 +186,7 @@ struct SettingsView: View {
                     }
                 } label: { Image(systemName: "plus").frame(width: 20, height: 20) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Add a dock")
+                .accessibilityLabel("Add a dock").disabled(store.layoutLocked || store.safeMode)
             }
             .padding(.bottom, 9)
 
@@ -219,6 +233,7 @@ struct SettingsView: View {
                                 store.selectedID = copy.id
                             }
                         }
+                        .disabled(store.layoutLocked || store.safeMode)
                         .accessibilityAddTraits(dock.id == store.selectedID ? [.isSelected] : [])
                     }
                 }
@@ -230,15 +245,18 @@ struct SettingsView: View {
                 Label("Match my Mac Dock", systemImage: "dock.rectangle")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.borderless).padding(.bottom, 14)
+            Button {store.commands["Open Tools"]?()} label: {
+                Label("Odock Tools",systemImage:"slider.horizontal.3").frame(maxWidth:.infinity,alignment:.leading)
+            }.buttonStyle(.borderless).padding(.bottom,12)
             Button { showingGeneral = true } label: {
                 Label("App settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.borderless).padding(.bottom, 12)
             HStack {
                 Button { store.undoLayout() } label: { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(store.undoStack.isEmpty).keyboardShortcut("z", modifiers: .command)
+                    .disabled(store.undoStack.isEmpty || store.layoutLocked).keyboardShortcut("z", modifiers: .command)
                     .help("Undo layout change").accessibilityLabel("Undo layout change")
                 Button { store.redoLayout() } label: { Image(systemName: "arrow.uturn.forward") }
-                    .disabled(store.redoStack.isEmpty).keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(store.redoStack.isEmpty || store.layoutLocked).keyboardShortcut("z", modifiers: [.command, .shift])
                     .help("Redo layout change").accessibilityLabel("Redo layout change")
                 Spacer()
                 Menu {

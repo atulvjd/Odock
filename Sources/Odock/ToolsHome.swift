@@ -4,48 +4,90 @@ import UniformTypeIdentifiers
 struct ToolsHome: View {
   @ObservedObject var store: DockStore
   @ObservedObject var extra = DockExtras.shared
-  @ViewState private var section: String? = "Workspace"
-  private let sections = [
-    "Workspace", "Designer", "Motion & icons", "Intelligence", "System", "Developer", "Recovery", "Protection", "Refinements", "Dashboard", "Integrations",
+  @AppStorage("ToolsSection") private var lastSection = "Workspace"
+  @ViewState private var filter = ""
+  private let groups: [(String, [(String, String, String)])] = [
+    ("Personalize", [
+      ("Workspace","rectangle.3.group","Capture a session or open a temporary dock"),
+      ("Designer","square.grid.3x3","Arrange shortcuts, share themes and import presets"),
+      ("Motion & icons","wand.and.stars","Adjust gestures, animations, icon packs and file drops"),
+      ("Refinements","slider.horizontal.3","Tune glass, window interactions and edge behavior"),
+      ("Intelligence","sparkles","Review shortcuts, Brave groups and app suggestions")]),
+    ("Activity", [
+      ("Dashboard","rectangle.3.group.bubble","Search files and bookmarks, view weather, music and clipboard"),
+      ("System","waveform.path.ecg","Monitor performance, battery, Bluetooth and audio"),
+      ("Developer","terminal","Manage projects, local servers, GitHub and Docker"),
+      ("Integrations","puzzlepiece.extension","Connect repositories, deployments, SSH and custom widgets")]),
+    ("Maintenance", [
+      ("Protection","lock.shield","Lock your layout, preview edits and run diagnostics"),
+      ("Recovery","clock.arrow.circlepath","Restore snapshots and manage iCloud synchronization")])
   ]
-  private let symbols = [
-    "rectangle.3.group", "square.grid.3x3", "wand.and.stars", "sparkles", "waveform.path.ecg",
-    "terminal", "clock.arrow.circlepath","lock.shield","slider.horizontal.3","rectangle.3.group.bubble","puzzlepiece.extension",
-  ]
+  private var section:String { store.safeMode ? "Protection" : lastSection }
+  private var selection:Binding<String?> {
+    Binding(get:{section}, set:{ if let value=$0,!store.safeMode {lastSection=value} })
+  }
   var body: some View {
-    HStack(spacing: 0) {
-      List(selection: $section) {
-        ForEach(sections.indices, id: \.self) { i in
-          Label(sections[i], systemImage: symbols[i]).padding(.vertical, 6).tag(sections[i])
+    HStack(spacing:0) {
+      VStack(spacing:0) {
+        if !store.safeMode {
+          HStack {
+            Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find a tool",text:$filter).textFieldStyle(.plain)
+            if !filter.isEmpty {Button {filter=""} label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain).accessibilityLabel("Clear search")}
+          }.padding(8).background(.quaternary,in:RoundedRectangle(cornerRadius:8)).padding(12)
         }
-      }.onAppear { if store.safeMode { section = "Protection" } }.listStyle(.sidebar).frame(width: 192)
+        List(selection:selection) {
+          ForEach(groups.indices,id:\.self) { index in
+            let group = groups[index]
+            let rows = group.1.filter { row in
+              store.safeMode ? row.0=="Protection" : filter.isEmpty || (row.0+" "+row.2).localizedCaseInsensitiveContains(filter)
+            }
+            if !rows.isEmpty {
+              Section(group.0) {
+                ForEach(rows,id:\.0) { row in
+                  Label(row.0,systemImage:row.1).padding(.vertical,3).tag(row.0).help(row.2)
+                }
+              }
+            }
+          }
+        }.listStyle(.sidebar)
+        Divider()
+        Label(store.safeMode ? "Safe mode" : store.layoutLocked ? "Layout locked" : "Layout editable",systemImage:store.safeMode ? "shield" : store.layoutLocked ? "lock.fill" : "lock.open").font(.caption).foregroundStyle(.secondary).padding(12)
+      }.frame(width:198)
       Divider()
-      VStack(alignment: .leading, spacing: 0) {
-        HStack {
-          Text(section ?? "Tools").font(.title.bold())
+      VStack(alignment:.leading,spacing:0) {
+        HStack(alignment:.top) {
+          VStack(alignment:.leading,spacing:5){
+            Text(section).font(.title.bold())
+            Text(groups.flatMap{$0.1}.first{$0.0==section}?.2 ?? "").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+          }
           Spacer()
-          Button("Command Palette  ⌃⌥⌘Space") { store.commands["Palette"]?() }
-        }.padding(22)
+          if !store.safeMode {
+            Button {store.commands["Palette"]?()} label:{Label("Search",systemImage:"command")}.help("Command Palette  ⌃⌥⌘Space")
+          }
+        }.padding(.horizontal,22).padding(.vertical,16)
+        Divider()
         Form {
-          if store.safeMode { Protection(store:store) } else { switch section {
+          switch section {
           case "Protection": Protection(store:store)
           case "Refinements": Refinements()
           case "Dashboard": Dashboard()
           case "Integrations": Integrations()
-          case "Designer": Designer(store: store)
+          case "Designer": Designer(store: store).disabled(store.layoutLocked)
           case "Motion & icons": MotionOptions()
           case "Intelligence": SmartOptions(store: store)
           case "System": SystemTools()
           case "Developer": DeveloperTools()
           case "Recovery": RecoveryOptions(store: store)
           default: WorkspacePage(store: store)
-          } }
-        }.formStyle(.grouped)
-        if !extra.status.isEmpty {
+          }
+        }.formStyle(.grouped).id(section)
+        if !extra.status.isEmpty || store.error != nil {
+          Divider()
           HStack {
-            Text(extra.status).font(.callout).textSelection(.enabled)
+            Text(store.error ?? extra.status).font(.callout).textSelection(.enabled)
             Spacer()
-            Button("Dismiss") { extra.status = "" }
+            Button("Dismiss") { if store.error != nil {store.error=nil} else {extra.status=""} }
           }.padding()
         }
       }
