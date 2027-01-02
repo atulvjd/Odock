@@ -1,10 +1,39 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 @MainActor
 final class WebsiteIconCache {
     static let shared = WebsiteIconCache()
-    private var images: [String: NSImage] = [:]
+    private let images: NSCache<NSString,NSImage> = {
+        let cache = NSCache<NSString,NSImage>()
+        cache.countLimit = 180
+        cache.totalCostLimit = 12 * 1024 * 1024
+        return cache
+    }()
+    private static let session:URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 12
+        config.httpMaximumConnectionsPerHost = 3
+        return URLSession(configuration:config)
+    }()
+    private static nonisolated func read(_ url:URL,session:URLSession) async -> (Data,URL)? {
+        guard let scheme=url.scheme?.lowercased(),["http","https"].contains(scheme),url.user==nil,url.password==nil else{return nil}
+        do {
+            let (stream,response)=try await session.bytes(for:URLRequest(url:url,timeoutInterval:8))
+            guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),response.expectedContentLength<=2_000_000 else{return nil}
+            var data=Data()
+            for try await byte in stream {
+                if data.count>=2_000_000 || Task.isCancelled {return nil}
+                data.append(byte)
+            }
+            return (data,response.url ?? url)
+        } catch {return nil}
+    }
     private var pending: [String: Task<NSImage?, Never>] = [:]
     private var failed: [String: Date] = [:]
 
@@ -14,16 +43,14 @@ final class WebsiteIconCache {
               let host = url.host,
               let origin = URL(string: "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)\(url.port.map { ":\($0)" } ?? "")/") else { return nil }
         let key = origin.absoluteString
-        if let image = images[key] { return image }
+        if let image = images.object(forKey:key as NSString) { return image }
         if let failure = failed[key], Date().timeIntervalSince(failure) < 300 { return nil }
         if let task = pending[key] { return await task.value }
         let task = Task<NSImage?, Never> {
             if let image = await Self.fetchImage(origin.appendingPathComponent("favicon.ico")) { return image }
             // Discover sites whose icons live at a different path or on their CDN.
-            if let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: origin, timeoutInterval: 8)),
-               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-               data.count < 2_000_000, let html = String(data: data, encoding: .utf8) {
-                for url in Self.iconLinks(html: html, base: response.url ?? origin).prefix(5) {
+            if let (data,base) = await Self.read(origin,session:Self.session),let html=String(data:data,encoding:.utf8) {
+                for url in Self.iconLinks(html: html, base:base).prefix(5) {
                     if let image = await Self.fetchImage(url) { return image }
                 }
             }
@@ -32,17 +59,22 @@ final class WebsiteIconCache {
         pending[key] = task
         let image = await task.value
         pending.removeValue(forKey: key)
-        if let image { images[key] = image; failed.removeValue(forKey: key) }
-        else { failed[key] = Date() }
+        if let image { images.setObject(image,forKey:key as NSString,cost:128*128*4); failed.removeValue(forKey: key) }
+        else { if failed.count >= 256 {failed.removeAll()};failed[key] = Date() }
         return image
     }
 
     private static func fetchImage(_ url: URL) async -> NSImage? {
-        guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
-              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
-              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              data.count <= 2_000_000 else { return nil }
-        return NSImage(data: data)
+        guard let (data,_) = await read(url,session:session) else { return nil }
+        guard let icon = await Task.detached(priority:.utility,operation:{ () -> CGImage? in
+            guard let source=CGImageSourceCreateWithData(data as CFData,nil) else{return nil}
+            return CGImageSourceCreateThumbnailAtIndex(source,0,[
+                kCGImageSourceCreateThumbnailFromImageAlways:true,
+                kCGImageSourceThumbnailMaxPixelSize:128,
+                kCGImageSourceShouldCacheImmediately:true
+            ] as CFDictionary)
+        }).value else { return nil }
+        return NSImage(cgImage:icon,size:NSSize(width:icon.width,height:icon.height))
     }
 
     static func iconLinks(html: String, base: URL) -> [URL] {
@@ -72,6 +104,7 @@ struct WebsiteIcon: View {
     let target: String
     let size: CGFloat
     @ViewState private var image: NSImage?
+    @AppStorage("privateIcons") private var privateIcons=false
     @ViewState private var darkBacking = false
 
     // Sample a small copy once when loading a light glyph on transparency.
@@ -102,8 +135,9 @@ struct WebsiteIcon: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.25))
-        .task(id: target) {
+        .task(id: "\(privateIcons)-\(target)") {
             image = nil
+            guard !privateIcons else{return}
             let loaded = await WebsiteIconCache.shared.image(for: target)
             guard !Task.isCancelled else { return }
             darkBacking = loaded.map(Self.needsContrast) ?? false
