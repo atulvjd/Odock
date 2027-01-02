@@ -40,7 +40,13 @@ enum LocalTool {
       DispatchQueue.global().asyncAfter(deadline: .now() + 18) {
         if process.isRunning { process.terminate() }
       }
-      let data = pipe.fileHandleForReading.readDataToEndOfFile()
+      // Drain the pipe without retaining unbounded CLI output.
+      var data=Data()
+      while true {
+        let part=pipe.fileHandleForReading.availableData
+        if part.isEmpty {break}
+        if data.count < 512000 {data.append(part.prefix(512000-data.count))}
+      }
       process.waitUntilExit()
       return ToolResult(
         ok: process.terminationStatus == 0,
