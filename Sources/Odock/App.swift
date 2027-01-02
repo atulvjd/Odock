@@ -44,15 +44,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         }
-        if !UserDefaults.standard.bool(forKey: "topEdgeFoldersMigration") {
-            for index in store.docks.indices { store.docks[index].edge = .top }
-            UserDefaults.standard.set(true, forKey: "topEdgeFoldersMigration")
-        }
-        LoginController.shared.enableInitially()
-        WorkspaceRules.shared.start(store)
-        DockExtras.shared.start(store)
+        store.beginLaunch(manual:NSEvent.modifierFlags.contains(.shift) || CommandLine.arguments.contains("--safe-mode"),rollback:UserDefaults.standard.bool(forKey:"rollback"))
+        UpdateChecker.shared.preflight = { [weak self] in try self?.store.protectUpdate() }
+        if !store.safeMode {
+            LoginController.shared.enableInitially()
+            WorkspaceRules.shared.start(store)
+            DockExtras.shared.start(store)
+            Companion.shared.start(store)
+        } else { DockExtras.shared.store = store }
         store.commands = [
             "Palette": { [weak self] in self?.showSearch() },
+            "Undo layout change": { [weak self] in self?.store.undoLayout() },
+            "Redo layout change": { [weak self] in self?.store.redoLayout() },
             "Open Tools": { [weak self] in self?.showTools() },
             "Open Settings": { [weak self] in self?.showSettings() },
             "Next profile": { [weak self] in self?.nextProfile() },
@@ -80,8 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.showSettings()
             self.store.requestedItem = item
         }
-        macDockMonitor = MacDockMonitor(store: store)
-        automaticDocks = AutomaticDocks(store: store)
+        if !store.safeMode { macDockMonitor = MacDockMonitor(store:store); automaticDocks = AutomaticDocks(store:store) }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem?.button?.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "Odock")
         let menu = NSMenu()
@@ -99,12 +101,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit Odock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem?.menu = menu
         manager.reload()
+        if store.safeMode { showTools(); return }
+        DispatchQueue.main.asyncAfter(deadline:.now()+12) { [weak self] in self?.store.finishLaunch() }
         if !UserDefaults.standard.bool(forKey: "backgroundLaunchConfigured") {
             showSettings()
             UserDefaults.standard.set(true, forKey: "backgroundLaunchConfigured")
         }
     }
 
+    func application(_ application:NSApplication,open urls:[URL]) {
+        guard Feature.on("focus"),!store.safeMode else {return}
+        for url in urls where url.scheme == "odock" && url.host == "focus" && ["/on","/off"].contains(url.path) {
+            Companion.shared.focus = url.path == "/on"
+        }
+    }
     @objc func addShelfFiles() {
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
@@ -197,6 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        guard manager != nil, !store.safeMode else {return}
+        store.finishLaunch()
         DeveloperState.shared.stop()
         DockExtras.shared.checkpoint()
     }

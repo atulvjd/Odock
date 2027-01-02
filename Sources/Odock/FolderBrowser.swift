@@ -40,6 +40,10 @@ struct FolderBrowser: View {
                 }.help("Open in Finder").accessibilityLabel("Open in Finder")
             }
             Divider()
+            if Feature.on("folders") {
+                Label("Drop to copy here",systemImage:"doc.on.doc").font(.caption).frame(maxWidth:.infinity).padding(8).background(.quaternary,in:RoundedRectangle(cornerRadius:8))
+                  .dropDestination(for:URL.self) { urls,_ in return FileActions.copy(urls,to:directory) }
+            }
             if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).padding() }
             if !entries.isEmpty {
             ScrollView {
