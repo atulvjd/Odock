@@ -1,11 +1,33 @@
 import AppKit
 import SwiftUI
+import CryptoKit
 
 struct GitHubUpdate: Decodable {
     struct Asset: Decodable {
         let name: String
         let browser_download_url: URL
         let size: Int
+        let digest: String?
+
+        func allowed(for tag:String) -> Bool {
+            guard let digest, digest.range(of:"^sha256:[0-9a-f]{64}$", options:.regularExpression) != nil,
+                  (1...268435456).contains(size), name == "Odock.dmg" else {return false}
+            return browser_download_url.absoluteString == "https://github.com/atulvjd/Odock/releases/download/\(tag)/Odock.dmg"
+        }
+
+        func verify(_ file:URL) throws {
+            let handle = try FileHandle(forReadingFrom:file)
+            defer { try? handle.close() }
+            var hash = SHA256()
+            var total = 0
+            while let chunk = try handle.read(upToCount:262144), !chunk.isEmpty {
+                total += chunk.count
+                guard total <= size else { throw URLError(.dataLengthExceedsMaximum) }
+                hash.update(data:chunk)
+            }
+            let value = hash.finalize().map {String(format:"%02x",$0)}.joined()
+            guard total == size, digest == "sha256:"+value else { throw URLError(.cannotDecodeContentData) }
+        }
     }
     let tag_name: String
     let html_url: URL
@@ -27,8 +49,8 @@ final class UpdateChecker: ObservableObject {
     static func isNewer(_ candidate: String, than current: String) -> Bool {
         func parts(_ value: String) -> [Int]? {
             let cleaned = value.hasPrefix("v") ? String(value.dropFirst()) : value
-            let values = cleaned.split(separator: ".")
-            guard values.count == 3 else { return nil }
+            let values = cleaned.split(separator: ".",omittingEmptySubsequences:false)
+            guard values.count == 3, values.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }) else { return nil }
             let numbers = values.compactMap { Int($0) }
             return numbers.count == 3 ? numbers : nil
         }
@@ -37,6 +59,8 @@ final class UpdateChecker: ObservableObject {
     }
     func check() {
         guard !checking, !downloading else { return }
+        release = nil
+        downloadedURL = nil
         checking = true
         message = "Checking GitHub…"
         Task {
@@ -49,20 +73,20 @@ final class UpdateChecker: ObservableObject {
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
                 let update = try JSONDecoder().decode(GitHubUpdate.self, from: data)
-                guard update.html_url.host == "github.com" else { throw URLError(.badURL) }
+                guard update.html_url.absoluteString == "https://github.com/atulvjd/Odock/releases/tag/"+update.tag_name, Self.isNewer(update.tag_name,than:"0.0.0") else { throw URLError(.badURL) }
                 release = update
                 message = available ? "\(update.tag_name) is available." : "You’re up to date (\(currentVersion))."
             } catch { message = "Could not check for updates: \(error.localizedDescription)" }
         }
     }
     func download() {
-        do { try preflight?() } catch { message = "Check your layout in Protection before updating. " + error.localizedDescription; return }
-        guard available, !downloading, let release,
-              let asset = release.assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") }),
-              asset.browser_download_url.scheme == "https", asset.browser_download_url.host == "github.com",
-              asset.browser_download_url.path.hasPrefix("/atulvjd/Odock/releases/download/") else {
-            message = "No compatible DMG is attached to this release."; return
+        guard available,!checking,!downloading,let release,
+              let asset=release.assets.first(where:{$0.allowed(for:release.tag_name)}) else {
+            message="No compatible installer with a SHA-256 digest is available. Check the release notes."
+            return
         }
+        do {try preflight?()} catch {message="Could not back up the current layout. " + error.localizedDescription;return}
+        downloadedURL=nil
         fraction = 0
         downloading = true
         message = "Downloading \(asset.name)…"
@@ -73,10 +97,11 @@ final class UpdateChecker: ObservableObject {
                     Task { @MainActor in self.fraction=amount }
                 })
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
-                let size = (try FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber)?.intValue
-                guard size == asset.size else { throw URLError(.cannotDecodeContentData) }
+                defer {try? FileManager.default.removeItem(at:temporary)}
+                message="Verifying download…"
+                try await Task.detached(priority:.utility) { try asset.verify(temporary) }.value
                 let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-                let safeName = URL(fileURLWithPath: asset.name).lastPathComponent
+                let safeName = "Odock-"+release.tag_name+".dmg"
                 var destination = downloads.appendingPathComponent(safeName)
                 if FileManager.default.fileExists(atPath: destination.path) {
                     destination = downloads.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(safeName)")
@@ -84,7 +109,7 @@ final class UpdateChecker: ObservableObject {
                 try FileManager.default.moveItem(at: temporary, to: destination)
                 fraction = 1
                 downloadedURL = destination
-                message = "Downloaded. Open the DMG, quit Odock, then drag the new app into Applications."
+                message = "Checksum verified. Open the DMG, quit Odock, then drag the new app into Applications."
             } catch { message = "Download failed: \(error.localizedDescription)" }
         }
     }
@@ -111,7 +136,7 @@ struct UpdatesPanel: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
             }
-            Text("Updates download from atulvjd/Odock on GitHub. Installation is manual; your saved configuration is kept separately from the app.").font(.caption).foregroundStyle(.secondary)
+            Text("Odock checks the installer against GitHub’s SHA-256 digest and saves a layout backup before downloading. Installation is manual.").font(.caption).foregroundStyle(.secondary)
         }.padding(24).frame(width: 440).preferredColorScheme(.dark)
     }
 }
