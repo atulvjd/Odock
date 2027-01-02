@@ -6,7 +6,9 @@ Add **Live widget** items for a Focus Timer (start, pause, reset; right-click th
 
 Add a **Separator** item and name it for a category such as Work or Media. Drag it into position in the item list. Vertical docks show a full-width labeled line, and following items stay below that category divider. Click the label to collapse or expand everything up to the next separator. Collapsed state is saved; items remain accessible in settings for editing and reordering.
 
-## Odock Tools in 1.40
+## Odock Tools
+
+See the [1.41 feature guide](docs/1.41-tools.md) for layout protection, optional interactions, Dashboard widgets, integrations and the [widget SDK](SDK/README.md).
 
 Open **Odock Tools** from the menu bar or app settings. Press **⌃⌥⌘Space** to search commands and dock items across profiles. Opening a widget, smart folder or system panel from the palette leaves the active profile in place.
 
