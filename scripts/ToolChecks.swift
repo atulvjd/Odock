@@ -73,5 +73,103 @@ struct ToolChecks {
     print(
       "Passed isolated snapshots, recovery, sync export, Brave grouping, per-display layout, theme, clipboard and resource checks."
     )
+    let guardStore = DockStore(location: dir.appendingPathComponent("guard/configuration.json"))
+    var manual = DockConfiguration(name: "Pinned", edge: .right)
+    manual.items = [DockItem(name: "Pinned", kind: .website, target: "https://example.org")]
+    var dynamic = DockConfiguration(name: "Dynamic", edge: .left)
+    dynamic.automaticSource = .brave
+    guardStore.docks = [manual, dynamic]
+    let active = guardStore.activeProfileID
+    let initial = guardStore.docks
+    guardStore.setLock(true)
+    guardStore.docks[0].edge = .top
+    guardStore.removeDock(manual.id)
+    guardStore.addDock()
+    guardStore.cycleProfile()
+    guardStore.undoLayout()
+    precondition(guardStore.docks == initial && guardStore.activeProfileID == active)
+    let protectedBackup = try guardStore.backupData()
+    do {
+      try guardStore.importBackup(protectedBackup)
+      preconditionFailure("Lock bypassed")
+    } catch {}
+    guardStore.applyAutomaticItems([
+      .brave: [DockItem(name: "Website", kind: .website, target: "https://example.com")]
+    ])
+    precondition(guardStore.docks[0] == manual && guardStore.docks[1].items.count == 1)
+    let reloaded = DockStore(location: guardStore.location)
+    precondition(reloaded.layoutLocked && reloaded.docks == guardStore.docks)
+    reloaded.setLock(false)
+    let lastGood = reloaded.docks
+    reloaded.beginLaunch(manual: false, rollback: true)
+    reloaded.finishLaunch()
+    reloaded.removeDock(manual.id)
+    reloaded.undoLayout()
+    precondition(reloaded.docks == lastGood)
+    reloaded.removeDock(manual.id)
+    reloaded.beginLaunch(manual: false, rollback: true)
+    let failed = DockStore(location: guardStore.location)
+    failed.beginLaunch(manual: false, rollback: true)
+    precondition(!failed.safeMode && failed.docks == lastGood)
+    failed.finishLaunch()
+    failed.docks[0].gridColumns = -1
+    precondition(failed.docks == lastGood)
+    try failed.protectUpdate()
+    let invalid = Data("invalid".utf8)
+    let profileFile = guardStore.location.deletingLastPathComponent().appendingPathComponent(
+      "profiles.json")
+    try invalid.write(to: profileFile)
+    let broken = DockStore(location: guardStore.location)
+    broken.addDock()
+    let preserved = try Data(contentsOf: profileFile)
+    precondition(broken.safeMode && preserved == invalid)
+    try broken.recoverWorking()
+    precondition(!broken.safeMode && broken.docks == lastGood)
+    let clips = ProductivityStore(directory: dir)
+    clips.record("keep")
+    clips.collect(clips.history[0].id, "Work")
+    clips.record("remove")
+    clips.expire(minutes: 5, now: Date().addingTimeInterval(600))
+    precondition(clips.history.map(\.text) == ["keep"])
+    precondition(
+      ServiceCheck.target("file:///tmp/x") == nil
+        && ServiceCheck.target("https://example.com") != nil)
+    precondition(
+      ServiceCheck.ssh("user@host:22") != nil && ServiceCheck.ssh("-oProxyCommand=bad") == nil)
+    precondition(Forecast.url("91,0") == nil && Forecast.url("12.2,70") != nil)
+    let fixture = dir.appendingPathComponent("widget.json")
+    let feed = WidgetFeed(version: 1, title: "Example", value: "Test", progress: 0.4)
+    try JSONEncoder().encode(feed).write(to: fixture)
+    let roundtrip = try WidgetFeed.load(fixture)
+    precondition(roundtrip == feed)
+    try Data(#"{"version":1,"title":"Invalid","value":"Test","link":"file:///tmp"}"#.utf8).write(
+      to: fixture)
+    do {
+      _ = try WidgetFeed.load(fixture)
+      preconditionFailure("Unsafe link")
+    } catch {}
+    if let path = ProcessInfo.processInfo.environment["ODOCK_TEST_LAYOUT"] {
+      let root = URL(fileURLWithPath: path)
+      let copy = dir.appendingPathComponent("layout")
+      try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+      for file in ["configuration.json", "profiles.json"] {
+        try FileManager.default.copyItem(
+          at: root.appendingPathComponent(file), to: copy.appendingPathComponent(file))
+      }
+      let config = try JSONDecoder().decode(
+        ProfileConfiguration.self,
+        from: Data(contentsOf: copy.appendingPathComponent("profiles.json")))
+      let check = DockStore(location: copy.appendingPathComponent("configuration.json"))
+      precondition(
+        !check.safeMode && check.activeProfileID == config.activeID
+          && check.docks == config.profiles.first(where: { $0.id == config.activeID })?.docks)
+      try check.protectUpdate()
+      let encoded = try check.checkedBackup()
+      try check.importBackup(encoded)
+      let restored = try check.checkedBackup()
+      precondition(encoded == restored)
+      print("Existing layout passed isolated validation, update backup and exact restoration.")
+    }
+    print("Passed lock, dynamic refresh, undo, rollback, safe mode, expiry, URL and feed checks.")
   }
 }
